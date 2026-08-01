@@ -47,16 +47,16 @@ def parse_python_symbols(source: str, *, file_path: str) -> ParsedPython:
                     line_end=_end_line(node),
                 )
             )
-            for child in node.body:
-                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    symbols.append(
-                        SymbolRecord(
-                            file_path=file_path,
-                            name=f"{node.name}.{child.name}",
-                            kind="method",
-                            line_start=child.lineno,
-                            line_end=_end_line(child),
-                        )
-                    )
+            symbols.extend(
+                SymbolRecord(
+                    file_path=file_path,
+                    name=f"{node.name}.{child.name}",
+                    kind="method",
+                    line_start=child.lineno,
+                    line_end=_end_line(child),
+                )
+                for child in node.body
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+            )
     symbols.sort(key=lambda item: (item.line_start, item.line_end, item.name))
     return ParsedPython(tree=tree, symbols=tuple(symbols))

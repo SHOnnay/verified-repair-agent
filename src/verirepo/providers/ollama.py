@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import ipaddress
 import json
-import socket
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from pydantic import BaseModel, ValidationError
 
-from verirepo.config import Settings
 from verirepo.errors import ConfigurationError, ProviderError
 from verirepo.providers.base import ProviderHealth
+
+if TYPE_CHECKING:
+    from verirepo.config import Settings
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 JsonObject = dict[str, Any]
@@ -32,7 +33,7 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         code: int,
         msg: str,
         headers: Any,
-        newurl: str,
+        _newurl: str,
     ) -> None:
         raise urllib.error.HTTPError(req.full_url, code, msg, headers, fp)
 
@@ -52,27 +53,35 @@ def validate_ollama_base_url(raw: str, *, allow_remote: bool) -> str:
 
     value = raw.strip()
     if not value:
-        raise ConfigurationError("VERIREPO_OLLAMA_BASE_URL must not be empty.")
+        msg = "VERIREPO_OLLAMA_BASE_URL must not be empty."
+        raise ConfigurationError(msg)
     parsed = urllib.parse.urlsplit(value)
     if parsed.scheme not in {"http", "https"}:
-        raise ConfigurationError("Ollama base URL must use http or https.")
+        msg = "Ollama base URL must use http or https."
+        raise ConfigurationError(msg)
     if not parsed.hostname:
-        raise ConfigurationError("Ollama base URL must include a hostname.")
+        msg = "Ollama base URL must include a hostname."
+        raise ConfigurationError(msg)
     if parsed.username is not None or parsed.password is not None:
-        raise ConfigurationError("Ollama base URL must not contain credentials.")
+        msg = "Ollama base URL must not contain credentials."
+        raise ConfigurationError(msg)
     if parsed.query or parsed.fragment:
-        raise ConfigurationError("Ollama base URL must not contain query or fragment data.")
+        msg = "Ollama base URL must not contain query or fragment data."
+        raise ConfigurationError(msg)
     if parsed.path not in {"", "/"}:
-        raise ConfigurationError("Ollama base URL must be an origin without a path.")
+        msg = "Ollama base URL must be an origin without a path."
+        raise ConfigurationError(msg)
     try:
         _ = parsed.port
     except ValueError as exc:
-        raise ConfigurationError("Ollama base URL contains an invalid port.") from exc
+        msg = "Ollama base URL contains an invalid port."
+        raise ConfigurationError(msg) from exc
     if not allow_remote and not _is_loopback_hostname(parsed.hostname):
-        raise ConfigurationError(
+        msg = (
             "Remote Ollama endpoints are disabled by default. Set "
             "VERIREPO_ALLOW_REMOTE_OLLAMA=true only for an endpoint you trust."
         )
+        raise ConfigurationError(msg)
     return value.rstrip("/")
 
 
@@ -81,8 +90,9 @@ def _decode_error_body(body: bytes) -> str:
         payload = json.loads(body.decode("utf-8", errors="replace"))
     except (json.JSONDecodeError, UnicodeError):
         return body.decode("utf-8", errors="replace").replace("\n", " ").strip()[:500]
-    if isinstance(payload, dict) and isinstance(payload.get("error"), str):
-        return payload["error"].replace("\n", " ").strip()[:500]
+    error_message = payload.get("error")
+    if isinstance(error_message, str):
+        return error_message.replace("\n", " ").strip()[:500]
     return ""
 
 
@@ -94,7 +104,7 @@ def _request_json(
     max_response_bytes: int,
 ) -> JsonObject:
     body = None if payload is None else json.dumps(payload).encode("utf-8")
-    request = urllib.request.Request(
+    request = urllib.request.Request(  # noqa: S310 - base URL is validated before use.
         url,
         data=body,
         method=method,
@@ -110,8 +120,9 @@ def _request_json(
     except urllib.error.HTTPError as exc:
         raw_error = exc.read(min(max_response_bytes, 16_384))
         detail = _decode_error_body(raw_error) or f"HTTP {exc.code}"
-        raise ProviderError(f"Ollama request failed: {detail}") from exc
-    except (urllib.error.URLError, TimeoutError, socket.timeout) as exc:
+        msg = f"Ollama request failed: {detail}"
+        raise ProviderError(msg) from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
         reason = getattr(exc, "reason", exc)
         detail = str(reason).replace("\n", " ").strip()[:500]
         raise ProviderError(
@@ -119,14 +130,17 @@ def _request_json(
             + (f": {detail}" if detail else ".")
         ) from exc
     if len(raw) > max_response_bytes:
-        raise ProviderError("Ollama response exceeded the configured size limit.")
+        msg = "Ollama response exceeded the configured size limit."
+        raise ProviderError(msg)
     try:
         decoded = json.loads(raw.decode("utf-8"))
     except (json.JSONDecodeError, UnicodeError) as exc:
-        raise ProviderError("Ollama returned malformed JSON.") from exc
+        msg = "Ollama returned malformed JSON."
+        raise ProviderError(msg) from exc
     if not isinstance(decoded, dict):
-        raise ProviderError("Ollama returned an unexpected non-object response.")
-    return cast(JsonObject, decoded)
+        msg = "Ollama returned an unexpected non-object response."
+        raise ProviderError(msg)
+    return cast("JsonObject", decoded)
 
 
 class OllamaBackend:
@@ -188,14 +202,15 @@ class OllamaBackend:
         if not isinstance(content, str) or not content.strip():
             error = response.get("error")
             if isinstance(error, str) and error.strip():
-                raise ProviderError(f"Ollama generation failed: {error.strip()[:500]}")
-            raise ProviderError("Ollama returned no structured response content.")
+                msg = f"Ollama generation failed: {error.strip()[:500]}"
+                raise ProviderError(msg)
+            msg = "Ollama returned no structured response content."
+            raise ProviderError(msg)
         try:
             return response_model.model_validate_json(content)
         except (ValidationError, ValueError, TypeError) as exc:
-            raise ProviderError(
-                f"Ollama returned invalid structured output: {type(exc).__name__}"
-            ) from exc
+            msg = f"Ollama returned invalid structured output: {type(exc).__name__}"
+            raise ProviderError(msg) from exc
 
     def health_check(self) -> ProviderHealth:
         """Verify the local server and selected model without generating tokens."""
@@ -218,9 +233,7 @@ class OllamaBackend:
         details = model_response.get("details")
         model_info = model_response.get("model_info")
         parameter_size = details.get("parameter_size") if isinstance(details, dict) else None
-        quantization = (
-            details.get("quantization_level") if isinstance(details, dict) else None
-        )
+        quantization = details.get("quantization_level") if isinstance(details, dict) else None
         context_length: int | None = None
         if isinstance(model_info, dict):
             candidates = [

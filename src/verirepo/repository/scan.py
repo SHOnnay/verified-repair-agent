@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import logging
 import time
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from verirepo.config import Settings
 from verirepo.models import FileRecord, ManifestInfo, RepoScan, SymbolRecord
 from verirepo.repository.entrypoints import detect_entry_point
 from verirepo.repository.frameworks import detect_frameworks, detect_source_frameworks
@@ -14,6 +13,11 @@ from verirepo.repository.manifests import ManifestParseResult, parse_manifest
 from verirepo.repository.source import SourceReadError, read_source_text
 from verirepo.repository.symbols import parse_python_symbols
 from verirepo.repository.walker import ScannedPath, walk_repository
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from verirepo.config import Settings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -165,9 +169,7 @@ def scan_cloned_repository(
             )
         )
 
-    dependencies = [
-        dependency for manifest in manifests for dependency in manifest.dependencies
-    ]
+    dependencies = [dependency for manifest in manifests for dependency in manifest.dependencies]
     frameworks = detect_frameworks(
         dependencies=dependencies,
         file_paths=(item.relative_path for item in walk.files),

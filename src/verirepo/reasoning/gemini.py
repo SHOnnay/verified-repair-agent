@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from verirepo.config import Settings
+from typing import TYPE_CHECKING
+
 from verirepo.providers.gemini import ClientFactory, GeminiBackend
 from verirepo.reasoning.backend import BackendReasoner
-from verirepo.reasoning.schemas import ModelGroundedResponse
+
+if TYPE_CHECKING:
+    from verirepo.config import Settings
+    from verirepo.reasoning.schemas import ModelGroundedResponse
 
 
 class GeminiReasoner:

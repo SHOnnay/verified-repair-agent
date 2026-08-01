@@ -24,8 +24,9 @@ def test_calculate_directory_size_and_cap(tmp_path: Path) -> None:
 
 def test_sanitized_git_environment_removes_override_variables(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    monkeypatch.setenv("GIT_DIR", "/tmp/evil")
+    monkeypatch.setenv("GIT_DIR", (tmp_path / "evil").as_posix())
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "url.file.insteadOf")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", "https://github.com")
@@ -74,9 +75,11 @@ def test_clone_repository_reports_git_failure(
 
     monkeypatch.setattr(clone_module, "run_bounded_process", fake_run)
     repository = validate_repository_url("https://github.com/example/project")
-    with pytest.raises(CloneError, match="fatal: unavailable"):
-        with clone_repository(repository, Settings(temporary_parent=tmp_path)):
-            pytest.fail("clone context should not yield")
+    with (
+        pytest.raises(CloneError, match="fatal: unavailable"),
+        clone_repository(repository, Settings(temporary_parent=tmp_path)),
+    ):
+        pytest.fail("clone context should not yield")
 
 
 def test_clone_repository_rejects_invalid_commit_sha(
@@ -92,9 +95,11 @@ def test_clone_repository_rejects_invalid_commit_sha(
 
     monkeypatch.setattr(clone_module, "run_bounded_process", fake_run)
     repository = validate_repository_url("https://github.com/example/project")
-    with pytest.raises(CloneError, match="commit SHA"):
-        with clone_repository(repository, Settings(temporary_parent=tmp_path)):
-            pytest.fail("clone context should not yield")
+    with (
+        pytest.raises(CloneError, match="commit SHA"),
+        clone_repository(repository, Settings(temporary_parent=tmp_path)),
+    ):
+        pytest.fail("clone context should not yield")
 
 
 def test_directory_size_counts_symlink_without_following(tmp_path: Path) -> None:
@@ -123,9 +128,11 @@ def test_clone_failure_redacts_temporary_workspace(
 
     monkeypatch.setattr(clone_module, "run_bounded_process", fake_run)
     repository = validate_repository_url("https://github.com/example/project")
-    with pytest.raises(CloneError) as exc_info:
-        with clone_repository(repository, Settings(temporary_parent=tmp_path)):
-            pytest.fail("clone context should not yield")
+    with (
+        pytest.raises(CloneError) as exc_info,
+        clone_repository(repository, Settings(temporary_parent=tmp_path)),
+    ):
+        pytest.fail("clone context should not yield")
 
     assert workspace_path is not None
     assert str(workspace_path) not in str(exc_info.value)

@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from verirepo.agent.backend import BackendAgentDriver
 from verirepo.agent.service import AgentDecisionDriver, RepositoryInvestigationAgent
 from verirepo.config import Settings
 from verirepo.index import build_repository_index
-from verirepo.models import GroundedAnswer, RepoScan
 from verirepo.providers import create_model_backend
 from verirepo.reasoning.backend import BackendReasoner
 from verirepo.reasoning.service import GroundedReasoningService, StructuredReasoner
@@ -22,6 +21,11 @@ from verirepo.reporting import (
 from verirepo.repository.clone import clone_repository
 from verirepo.repository.scan import scan_cloned_repository
 from verirepo.repository.url import validate_repository_url
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from verirepo.models import GroundedAnswer, RepoScan
 
 ReasonerFactory = Callable[[Settings], StructuredReasoner]
 AgentDriverFactory = Callable[[Settings], AgentDecisionDriver]

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from verirepo.repository.manifests import (
     dependency_key,
@@ -8,6 +8,9 @@ from verirepo.repository.manifests import (
     parse_requirements,
     parse_setup_py,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_dependency_key_is_conservative() -> None:

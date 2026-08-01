@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from verirepo.models import FileRecord, RepoScan, repo_scan_to_dict
 from verirepo.repository.source import SourceReadError, read_source_text
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_read_python_source_honors_encoding_cookie(tmp_path: Path) -> None:
@@ -25,7 +28,15 @@ def test_repo_scan_serialization_sorts_frameworks() -> None:
     scan = RepoScan(
         repo_url="https://github.com/example/project",
         commit_sha="a" * 40,
-        files=(FileRecord("a.py", "python", 1, False, None),),
+        files=(
+            FileRecord(
+                path="a.py",
+                language="python",
+                size_bytes=1,
+                is_entry_point=False,
+                entry_point_reason=None,
+            ),
+        ),
         symbols=(),
         manifests=(),
         frameworks={"Z": "z", "A": "a"},

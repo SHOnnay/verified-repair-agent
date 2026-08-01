@@ -27,7 +27,7 @@ def _positive_int_from_env(name: str, default: int) -> int:
     return value
 
 
-def _bool_from_env(name: str, default: bool) -> bool:
+def _bool_from_env(name: str, *, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None:
         return default
@@ -36,15 +36,15 @@ def _bool_from_env(name: str, default: bool) -> bool:
         return True
     if normalized in {"0", "false", "no", "off"}:
         return False
-    raise ConfigurationError(
-        f"{name} must be one of true/false, 1/0, yes/no, or on/off."
-    )
+    msg = f"{name} must be one of true/false, 1/0, yes/no, or on/off."
+    raise ConfigurationError(msg)
 
 
 def _nonempty_env(name: str, default: str) -> str:
     value = os.getenv(name, default).strip()
     if not value:
-        raise ConfigurationError(f"{name} must not be empty.")
+        msg = f"{name} must not be empty."
+        raise ConfigurationError(msg)
     return value
 
 
@@ -90,15 +90,18 @@ class Settings:
             msg = f"VERIREPO_TEMP_DIR is not an existing directory: {temp_parent}"
             raise ConfigurationError(msg)
 
-        provider = os.getenv(
-            "VERIREPO_MODEL_PROVIDER",
-            os.getenv("VERIREPO_PROVIDER", "ollama"),
-        ).strip().lower()
+        provider = (
+            os.getenv(
+                "VERIREPO_MODEL_PROVIDER",
+                os.getenv("VERIREPO_PROVIDER", "ollama"),
+            )
+            .strip()
+            .lower()
+        )
         if provider not in _ALLOWED_PROVIDERS:
             allowed = ", ".join(sorted(_ALLOWED_PROVIDERS))
-            raise ConfigurationError(
-                f"VERIREPO_MODEL_PROVIDER must be one of: {allowed}."
-            )
+            msg_0 = f"VERIREPO_MODEL_PROVIDER must be one of: {allowed}."
+            raise ConfigurationError(msg_0)
 
         selected_override = os.getenv("VERIREPO_MODEL")
         ollama_model = _nonempty_env("VERIREPO_OLLAMA_MODEL", "qwen3.5:9b")
@@ -106,38 +109,27 @@ class Settings:
         if selected_override is not None:
             normalized_model = selected_override.strip()
             if not normalized_model:
-                raise ConfigurationError("VERIREPO_MODEL must not be empty.")
+                msg_0 = "VERIREPO_MODEL must not be empty."
+                raise ConfigurationError(msg_0)
             if provider == "ollama":
                 ollama_model = normalized_model
             else:
                 gemini_model = normalized_model
 
         return cls(
-            clone_timeout_seconds=_positive_int_from_env(
-                "VERIREPO_CLONE_TIMEOUT_SECONDS", 60
-            ),
-            git_command_timeout_seconds=_positive_int_from_env(
-                "VERIREPO_GIT_TIMEOUT_SECONDS", 15
-            ),
+            clone_timeout_seconds=_positive_int_from_env("VERIREPO_CLONE_TIMEOUT_SECONDS", 60),
+            git_command_timeout_seconds=_positive_int_from_env("VERIREPO_GIT_TIMEOUT_SECONDS", 15),
             max_repository_bytes=_positive_int_from_env(
                 "VERIREPO_MAX_REPOSITORY_BYTES", 200 * _MIB
             ),
-            max_file_bytes=_positive_int_from_env(
-                "VERIREPO_MAX_FILE_BYTES", 512 * 1024
-            ),
+            max_file_bytes=_positive_int_from_env("VERIREPO_MAX_FILE_BYTES", 512 * 1024),
             max_file_count=_positive_int_from_env("VERIREPO_MAX_FILE_COUNT", 10_000),
             max_process_output_bytes=_positive_int_from_env(
                 "VERIREPO_MAX_PROCESS_OUTPUT_BYTES", 512 * 1024
             ),
-            max_warning_count=_positive_int_from_env(
-                "VERIREPO_MAX_WARNING_COUNT", 500
-            ),
-            max_index_bytes=_positive_int_from_env(
-                "VERIREPO_MAX_INDEX_BYTES", 16 * _MIB
-            ),
-            provider_timeout_ms=_positive_int_from_env(
-                "VERIREPO_PROVIDER_TIMEOUT_MS", 60_000
-            ),
+            max_warning_count=_positive_int_from_env("VERIREPO_MAX_WARNING_COUNT", 500),
+            max_index_bytes=_positive_int_from_env("VERIREPO_MAX_INDEX_BYTES", 16 * _MIB),
+            provider_timeout_ms=_positive_int_from_env("VERIREPO_PROVIDER_TIMEOUT_MS", 60_000),
             provider_max_output_tokens=_positive_int_from_env(
                 "VERIREPO_PROVIDER_MAX_OUTPUT_TOKENS", 2_048
             ),
@@ -151,17 +143,11 @@ class Settings:
             agent_max_tool_result_chars=_positive_int_from_env(
                 "VERIREPO_AGENT_MAX_TOOL_RESULT_CHARS", 16_000
             ),
-            agent_max_read_lines=_positive_int_from_env(
-                "VERIREPO_AGENT_MAX_READ_LINES", 80
-            ),
+            agent_max_read_lines=_positive_int_from_env("VERIREPO_AGENT_MAX_READ_LINES", 80),
             model_provider=provider,
             ollama_model=ollama_model,
-            ollama_base_url=_nonempty_env(
-                "VERIREPO_OLLAMA_BASE_URL", "http://127.0.0.1:11434"
-            ),
-            allow_remote_ollama=_bool_from_env(
-                "VERIREPO_ALLOW_REMOTE_OLLAMA", False
-            ),
+            ollama_base_url=_nonempty_env("VERIREPO_OLLAMA_BASE_URL", "http://127.0.0.1:11434"),
+            allow_remote_ollama=_bool_from_env("VERIREPO_ALLOW_REMOTE_OLLAMA", default=False),
             gemini_model=gemini_model,
             temporary_parent=temp_parent,
         )

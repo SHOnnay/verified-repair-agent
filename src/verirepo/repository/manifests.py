@@ -7,13 +7,17 @@ import re
 import tokenize
 import tomllib
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from verirepo.models import ManifestInfo
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 _INLINE_COMMENT_RE = re.compile(r"\s+#.*$")
 _DEPENDENCY_NAME_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+
+_UNSUPPORTED_PREVIEW_LIMIT = 3
 
 
 def _sanitized_error(exc: BaseException, path: Path) -> str:
@@ -162,21 +166,21 @@ def parse_requirements(path: Path) -> ManifestParseResult:
 
     dependencies: list[str] = []
     unsupported: list[str] = []
-    for line in _logical_requirement_lines(text):
-        if not line or line.startswith("#"):
+    for raw_requirement in _logical_requirement_lines(text):
+        if not raw_requirement or raw_requirement.startswith("#"):
             continue
-        line = _INLINE_COMMENT_RE.sub("", line).strip()
-        if not line:
+        normalized_requirement = _INLINE_COMMENT_RE.sub("", raw_requirement).strip()
+        if not normalized_requirement:
             continue
-        if line.startswith(("-", "--")):
-            unsupported.append(line)
+        if normalized_requirement.startswith(("-", "--")):
+            unsupported.append(normalized_requirement)
             continue
-        dependencies.append(line)
+        dependencies.append(normalized_requirement)
 
     warning = None
     if unsupported:
-        preview = ", ".join(unsupported[:3])
-        suffix = " ..." if len(unsupported) > 3 else ""
+        preview = ", ".join(unsupported[:_UNSUPPORTED_PREVIEW_LIMIT])
+        suffix = " ..." if len(unsupported) > _UNSUPPORTED_PREVIEW_LIMIT else ""
         warning = f"Ignored unsupported requirements directives: {preview}{suffix}"
     return ManifestParseResult(
         info=ManifestInfo(
@@ -239,7 +243,7 @@ def _literal_console_scripts(node: ast.AST) -> list[str] | None:
     return scripts
 
 
-def parse_setup_py(path: Path) -> ManifestParseResult:
+def parse_setup_py(path: Path) -> ManifestParseResult:  # noqa: PLR0912
     """Extract literal setup() metadata through AST inspection only."""
 
     try:

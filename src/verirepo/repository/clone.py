@@ -11,18 +11,22 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import IO, TYPE_CHECKING
 
-from verirepo.config import Settings
 from verirepo.errors import (
     CloneError,
     CloneTimeoutError,
     ProcessOutputLimitError,
     RepositoryLimitError,
 )
-from verirepo.repository.url import ValidatedRepositoryURL
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
+
+    from verirepo.config import Settings
+    from verirepo.repository.url import ValidatedRepositoryURL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -81,8 +85,8 @@ class _BoundedBuffer:
             return bytes(self._data).decode("utf-8", errors="replace")
 
 
-def _drain_stream(stream: object, buffer: _BoundedBuffer) -> None:
-    reader = getattr(stream, "read")
+def _drain_stream(stream: IO[bytes], buffer: _BoundedBuffer) -> None:
+    reader = stream.read
     try:
         while True:
             chunk = reader(8192)
@@ -120,21 +124,32 @@ def run_bounded_process(
         raise CloneError(msg)
 
     started = time.monotonic()
-    popen_kwargs: dict[str, object] = {
-        "args": list(args),
-        "cwd": cwd,
-        "env": dict(env) if env is not None else None,
-        "stdin": subprocess.DEVNULL,
-        "stdout": subprocess.PIPE,
-        "stderr": subprocess.PIPE,
-        "shell": False,
-        "start_new_session": os.name == "posix",
-    }
-    if os.name == "nt":
-        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    popen_env = dict(env) if env is not None else None
 
     try:
-        process = subprocess.Popen(**popen_kwargs)  # type: ignore[arg-type]
+        if os.name == "nt":
+            creationflags = int(getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+            process = subprocess.Popen(  # noqa: S603 - callers provide explicit argv without a shell.
+                list(args),
+                cwd=cwd,
+                env=popen_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                shell=False,
+                creationflags=creationflags,
+            )
+        else:
+            process = subprocess.Popen(  # noqa: S603 - callers provide explicit argv without a shell.
+                list(args),
+                cwd=cwd,
+                env=popen_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                shell=False,
+                start_new_session=True,
+            )
     except OSError as exc:
         msg = f"Could not start command {args[0]!r}: {exc}"
         raise CloneError(msg) from exc
@@ -185,9 +200,7 @@ def run_bounded_process(
         msg = f"Command {args[0]!r} exceeded the {timeout_seconds}s timeout."
         raise CloneTimeoutError(msg)
     if overflow_event.is_set():
-        msg = (
-            f"Command {args[0]!r} exceeded the {max_output_bytes}-byte output limit."
-        )
+        msg = f"Command {args[0]!r} exceeded the {max_output_bytes}-byte output limit."
         raise ProcessOutputLimitError(msg)
 
     return ProcessResult(

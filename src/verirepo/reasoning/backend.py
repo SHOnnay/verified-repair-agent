@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-from verirepo.providers.base import StructuredModelBackend
+from typing import TYPE_CHECKING
+
 from verirepo.reasoning.prompts import SYSTEM_INSTRUCTION
 from verirepo.reasoning.schemas import ModelGroundedResponse
+
+if TYPE_CHECKING:
+    from verirepo.providers.base import StructuredModelBackend
 
 
 class BackendReasoner:

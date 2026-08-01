@@ -1,18 +1,30 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 from verirepo.models import EvidenceChunk, FileRecord, RepoScan
 from verirepo.reasoning.prompts import build_reasoning_prompt, build_repair_prompt
 from verirepo.reasoning.schemas import ModelCitation, ModelGroundedResponse
 from verirepo.reasoning.service import GroundedReasoningService
 
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
 
 def _scan() -> RepoScan:
     return RepoScan(
         repo_url="https://github.com/example/project",
         commit_sha="a" * 40,
-        files=(FileRecord("app.py", "python", 20, False, None, "parsed"),),
+        files=(
+            FileRecord(
+                path="app.py",
+                language="python",
+                size_bytes=20,
+                is_entry_point=False,
+                entry_point_reason=None,
+                parse_status="parsed",
+            ),
+        ),
         symbols=(),
         manifests=(),
         frameworks={},

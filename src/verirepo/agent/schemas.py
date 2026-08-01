@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import importlib
 from pathlib import PurePosixPath
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from verirepo.reasoning.schemas import ModelGroundedResponse
-
+if TYPE_CHECKING:
+    from verirepo.reasoning.schemas import ModelGroundedResponse
 AgentAction = Literal[
     "inspect_structure",
     "search_code",
@@ -16,6 +17,8 @@ AgentAction = Literal[
     "read_file",
     "finish",
 ]
+_CONTROL_CHAR_FLOOR = 32
+_DELETE_CHAR_CODEPOINT = 127
 
 
 class ModelAgentDecision(BaseModel):
@@ -38,11 +41,12 @@ class ModelAgentDecision(BaseModel):
         if value is None:
             return None
         if any(
-            (ord(character) < 32 and character not in {"\n", "\t"})
-            or ord(character) == 127
+            (ord(character) < _CONTROL_CHAR_FLOOR and character not in {"\n", "\t"})
+            or ord(character) == _DELETE_CHAR_CODEPOINT
             for character in value
         ):
-            raise ValueError("agent text must not contain unsafe control characters")
+            msg = "agent text must not contain unsafe control characters"
+            raise ValueError(msg)
         return value
 
     @field_validator("file_path")
@@ -50,30 +54,40 @@ class ModelAgentDecision(BaseModel):
     def validate_file_path(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        if any(ord(character) < 32 or ord(character) == 127 for character in value):
-            raise ValueError("file_path must not contain control characters")
+        if any(
+            ord(character) < _CONTROL_CHAR_FLOOR or ord(character) == _DELETE_CHAR_CODEPOINT
+            for character in value
+        ):
+            msg = "file_path must not contain control characters"
+            raise ValueError(msg)
         path = PurePosixPath(value)
         if path.is_absolute() or ".." in path.parts or str(path) != value:
-            raise ValueError("file_path must be normalized and repository-relative")
+            msg = "file_path must be normalized and repository-relative"
+            raise ValueError(msg)
         return value
 
     @model_validator(mode="after")
     def validate_action_arguments(self) -> ModelAgentDecision:
         if self.action in {"search_code", "find_symbol"}:
             if not self.query or not self.query.strip():
-                raise ValueError(f"{self.action} requires query")
+                msg = f"{self.action} requires query"
+                raise ValueError(msg)
             if any(
                 value is not None
                 for value in (self.file_path, self.line_start, self.line_end, self.final)
             ):
-                raise ValueError(f"{self.action} received incompatible fields")
+                msg = f"{self.action} received incompatible fields"
+                raise ValueError(msg)
         elif self.action == "read_file":
             if self.file_path is None or self.line_start is None or self.line_end is None:
-                raise ValueError("read_file requires file_path, line_start, and line_end")
+                msg = "read_file requires file_path, line_start, and line_end"
+                raise ValueError(msg)
             if self.line_end < self.line_start:
-                raise ValueError("line_end must be greater than or equal to line_start")
+                msg = "line_end must be greater than or equal to line_start"
+                raise ValueError(msg)
             if any(value is not None for value in (self.query, self.limit, self.final)):
-                raise ValueError("read_file received incompatible fields")
+                msg = "read_file received incompatible fields"
+                raise ValueError(msg)
         elif self.action == "inspect_structure":
             if any(
                 value is not None
@@ -85,10 +99,12 @@ class ModelAgentDecision(BaseModel):
                     self.final,
                 )
             ):
-                raise ValueError("inspect_structure received incompatible fields")
+                msg = "inspect_structure received incompatible fields"
+                raise ValueError(msg)
         elif self.action == "finish":
             if self.final is None:
-                raise ValueError("finish requires final")
+                msg = "finish requires final"
+                raise ValueError(msg)
             if any(
                 value is not None
                 for value in (
@@ -99,5 +115,15 @@ class ModelAgentDecision(BaseModel):
                     self.line_end,
                 )
             ):
-                raise ValueError("finish received incompatible tool fields")
+                msg = "finish received incompatible tool fields"
+                raise ValueError(msg)
         return self
+
+
+ModelAgentDecision.model_rebuild(
+    _types_namespace={
+        "ModelGroundedResponse": importlib.import_module(
+            "verirepo.reasoning.schemas"
+        ).ModelGroundedResponse,
+    }
+)

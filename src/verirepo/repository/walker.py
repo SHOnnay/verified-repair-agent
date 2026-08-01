@@ -5,9 +5,12 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from verirepo.config import Settings
 from verirepo.errors import AnalysisError, RepositoryLimitError, UnsafeRepositoryError
+
+if TYPE_CHECKING:
+    from verirepo.config import Settings
 
 IGNORED_DIRECTORIES = frozenset(
     {
@@ -62,6 +65,11 @@ _GENERATED_SUFFIXES = (
     ".woff2",
     ".ttf",
 )
+_CONTROL_CHAR_FLOOR = 32
+_DELETE_CHAR_CODEPOINT = 127
+_HORIZONTAL_TAB_CODEPOINT = 9
+_CARRIAGE_RETURN_CODEPOINT = 13
+_BINARY_RATIO_THRESHOLD = 0.30
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,7 +103,10 @@ def _safe_os_error(exc: OSError) -> str:
 
 
 def _contains_control_characters(value: str) -> bool:
-    return any(ord(character) < 32 or ord(character) == 127 for character in value)
+    return any(
+        ord(character) < _CONTROL_CHAR_FLOOR or ord(character) == _DELETE_CHAR_CODEPOINT
+        for character in value
+    )
 
 
 def _is_probably_binary(path: Path) -> bool:
@@ -109,8 +120,12 @@ def _is_probably_binary(path: Path) -> bool:
         return False
     if b"\x00" in sample:
         return True
-    suspicious = sum(byte < 9 or (13 < byte < 32) for byte in sample)
-    return suspicious / len(sample) > 0.30
+    suspicious = sum(
+        byte < _HORIZONTAL_TAB_CODEPOINT
+        or (_CARRIAGE_RETURN_CODEPOINT < byte < _CONTROL_CHAR_FLOOR)
+        for byte in sample
+    )
+    return suspicious / len(sample) > _BINARY_RATIO_THRESHOLD
 
 
 def _classify_language(path: Path) -> str | None:
@@ -119,7 +134,7 @@ def _classify_language(path: Path) -> str | None:
 
 def _symlink_escapes_repository(root: Path, link: Path) -> bool:
     try:
-        target = os.readlink(link)
+        target = link.readlink()
     except OSError:
         return True
     target_path = Path(target)
@@ -133,7 +148,7 @@ def _symlink_escapes_repository(root: Path, link: Path) -> bool:
     return False
 
 
-def walk_repository(root: Path, settings: Settings) -> WalkResult:
+def walk_repository(root: Path, settings: Settings) -> WalkResult:  # noqa: PLR0912, PLR0915
     """Walk a repository deterministically without following symbolic links."""
 
     canonical_root = root.resolve(strict=True)
@@ -221,10 +236,7 @@ def walk_repository(root: Path, settings: Settings) -> WalkResult:
                 if stat_result.st_size > settings.max_file_bytes:
                     _append_warning(
                         warnings,
-                        (
-                            f"Skipped oversized file {relative_path} "
-                            f"({stat_result.st_size} bytes)."
-                        ),
+                        (f"Skipped oversized file {relative_path} ({stat_result.st_size} bytes)."),
                         limit=settings.max_warning_count,
                     )
                     continue

@@ -6,9 +6,8 @@ import json
 import os
 import sys
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 from rich.console import Console
@@ -24,6 +23,9 @@ from verirepo.repository.clone import clone_repository
 from verirepo.repository.scan import scan_cloned_repository
 from verirepo.repository.url import validate_repository_url
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 app = typer.Typer(
     name="verirepo",
     help="Evidence-grounded repository intelligence for engineers.",
@@ -31,6 +33,8 @@ app = typer.Typer(
     add_completion=False,
 )
 _CONSOLE = Console(stderr=True)
+_CONTROL_CHAR_FLOOR = 32
+_DELETE_CHAR_CODEPOINT = 127
 
 
 def _write_report(report: str, output: Path | None, *, force: bool) -> None:
@@ -39,13 +43,19 @@ def _write_report(report: str, output: Path | None, *, force: bool) -> None:
         return
 
     target = output.expanduser()
-    if any(ord(character) < 32 or ord(character) == 127 for character in str(target)):
-        raise InputValidationError("Output path must not contain control characters.")
+    if any(
+        ord(character) < _CONTROL_CHAR_FLOOR or ord(character) == _DELETE_CHAR_CODEPOINT
+        for character in str(target)
+    ):
+        msg = "Output path must not contain control characters."
+        raise InputValidationError(msg)
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists() and target.is_symlink():
-        raise InputValidationError("Refusing to write through an existing symbolic link.")
+        msg = "Refusing to write through an existing symbolic link."
+        raise InputValidationError(msg)
     if target.exists() and not target.is_file():
-        raise InputValidationError("Output path exists and is not a regular file.")
+        msg = "Output path exists and is not a regular file."
+        raise InputValidationError(msg)
 
     if not force:
         try:
@@ -53,9 +63,8 @@ def _write_report(report: str, output: Path | None, *, force: bool) -> None:
             with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(report)
         except FileExistsError as exc:
-            raise InputValidationError(
-                f"Output file already exists: {target}. Use --force to replace it."
-            ) from exc
+            msg = f"Output file already exists: {target}. Use --force to replace it."
+            raise InputValidationError(msg) from exc
         return
 
     file_descriptor, temporary_name = tempfile.mkstemp(
@@ -70,7 +79,7 @@ def _write_report(report: str, output: Path | None, *, force: bool) -> None:
             handle.write(report)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, target)
+        temporary.replace(target)
     finally:
         if temporary.exists():
             temporary.unlink()
@@ -117,6 +126,7 @@ def version() -> None:
 
 @app.command()
 def doctor(
+    *,
     verbose: Annotated[
         bool,
         typer.Option("--verbose", "-v", help="Enable diagnostic logging."),
@@ -151,6 +161,7 @@ def doctor(
 @app.command()
 def analyze(
     repository_url: Annotated[str, typer.Argument(help="Public GitHub repository URL")],
+    *,
     output: Annotated[
         Path | None,
         typer.Option("--output", "-o", help="Write the Markdown report to this path."),
@@ -181,6 +192,7 @@ def analyze(
 def ask(
     repository_url: Annotated[str, typer.Argument(help="Public GitHub repository URL")],
     question: Annotated[str, typer.Argument(help="Question about the repository")],
+    *,
     output: Annotated[
         Path | None,
         typer.Option("--output", "-o", help="Write the Markdown report to this path."),
@@ -205,6 +217,7 @@ def ask(
 def localize(
     repository_url: Annotated[str, typer.Argument(help="Public GitHub repository URL")],
     issue: Annotated[str, typer.Argument(help="Bug report or feature request text")],
+    *,
     output: Annotated[
         Path | None,
         typer.Option("--output", "-o", help="Write the Markdown report to this path."),
@@ -232,6 +245,7 @@ def investigate(
         str,
         typer.Argument(help="Repository question, onboarding goal, or issue to investigate"),
     ],
+    *,
     output: Annotated[
         Path | None,
         typer.Option("--output", "-o", help="Write the Markdown report to this path."),
@@ -255,6 +269,7 @@ def investigate(
 @app.command("dev-scan", hidden=True)
 def dev_scan(
     repository_url: Annotated[str, typer.Argument(help="Public GitHub repository URL")],
+    *,
     verbose: Annotated[
         bool,
         typer.Option("--verbose", "-v", help="Enable diagnostic logging."),

@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from verirepo.config import Settings
 from verirepo.errors import ConfigurationError
 from verirepo.logging_setup import SecretRedactionFilter, configure_logging
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_settings_read_valid_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

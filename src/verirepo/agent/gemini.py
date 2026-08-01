@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from verirepo.agent.backend import BackendAgentDriver
-from verirepo.agent.schemas import ModelAgentDecision
-from verirepo.config import Settings
 from verirepo.errors import ProviderError
 from verirepo.providers.gemini import ClientFactory, GeminiBackend
+
+if TYPE_CHECKING:
+    from verirepo.agent.schemas import ModelAgentDecision
+    from verirepo.config import Settings
 
 
 class GeminiAgentDriver:
@@ -30,5 +34,6 @@ class GeminiAgentDriver:
             return self._driver.decide(prompt)
         except ProviderError as exc:
             if "invalid structured output" in str(exc):
-                raise ProviderError("Gemini returned an invalid agent decision.") from exc
+                msg = "Gemini returned an invalid agent decision."
+                raise ProviderError(msg) from exc
             raise

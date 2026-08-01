@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -12,6 +11,10 @@ from verirepo.config import Settings
 from verirepo.index.repository_index import build_repository_index
 from verirepo.models import AgentTraceStep, FileRecord, RepoScan, SymbolRecord
 from verirepo.reasoning.schemas import ModelCitation, ModelGroundedResponse
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from pathlib import Path
 
 
 class SequenceDriver:
@@ -35,16 +38,29 @@ def _repository(tmp_path: Path) -> tuple[RepoScan, object]:
         encoding="utf-8",
     )
     (tmp_path / "auth" / "service.py").write_text(
-        "def verify_token(token: str) -> bool:\n"
-        "    return token == 'valid'\n",
+        "def verify_token(token: str) -> bool:\n    return token == 'valid'\n",
         encoding="utf-8",
     )
     scan = RepoScan(
         repo_url="https://github.com/example/project",
         commit_sha="a" * 40,
         files=(
-            FileRecord("app.py", "python", 130, True, "main guard", "parsed"),
-            FileRecord("auth/service.py", "python", 70, False, None, "parsed"),
+            FileRecord(
+                path="app.py",
+                language="python",
+                size_bytes=130,
+                is_entry_point=True,
+                entry_point_reason="main guard",
+                parse_status="parsed",
+            ),
+            FileRecord(
+                path="auth/service.py",
+                language="python",
+                size_bytes=70,
+                is_entry_point=False,
+                entry_point_reason=None,
+                parse_status="parsed",
+            ),
         ),
         symbols=(
             SymbolRecord("app.py", "main", "function", 3, 4),
@@ -201,7 +217,7 @@ def test_agent_stops_at_step_budget(tmp_path: Path) -> None:
 
 
 def test_agent_schema_rejects_unsafe_or_mismatched_arguments() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="repository-relative"):
         ModelAgentDecision(
             action="read_file",
             action_reason="Read it.",
@@ -209,7 +225,7 @@ def test_agent_schema_rejects_unsafe_or_mismatched_arguments() -> None:
             line_start=1,
             line_end=2,
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="requires query"):
         ModelAgentDecision(
             action="search_code",
             action_reason="Search.",

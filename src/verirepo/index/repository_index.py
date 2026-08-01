@@ -6,12 +6,21 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING
 
-from verirepo.config import Settings
 from verirepo.errors import InputValidationError, UnsafeRepositoryError
 from verirepo.index.tokenize import tokenize
 from verirepo.models import EvidenceChunk, FileRecord, MatchReason, RepoScan, SymbolRecord
 from verirepo.repository.source import SourceReadError, read_source_text
+
+if TYPE_CHECKING:
+    from verirepo.config import Settings
+
+_MAX_QUERY_CHARS = 4_000
+_MAX_SYMBOL_QUERY_CHARS = 512
+_MAX_FILE_PATH_CHARS = 1_024
+_CONTROL_CHAR_FLOOR = 32
+_DELETE_CHAR_CODEPOINT = 127
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,11 +62,13 @@ class RepositoryIndex:
     def rank(self, query: str, *, limit: int | None = None) -> tuple[EvidenceChunk, ...]:
         """Rank files using filename, symbol, and bounded term-frequency signals."""
 
-        if len(query) > 4_000:
-            raise InputValidationError("Query exceeds the 4,000-character limit.")
+        if len(query) > _MAX_QUERY_CHARS:
+            msg = "Query exceeds the 4,000-character limit."
+            raise InputValidationError(msg)
         query_terms = tokenize(query, remove_stop_words=True)
         if not query_terms:
-            raise InputValidationError("Query must contain at least one meaningful term.")
+            msg = "Query must contain at least one meaningful term."
+            raise InputValidationError(msg)
 
         result_limit = limit or 8
         scored: list[tuple[float, MatchReason, IndexedDocument, int]] = []
@@ -122,7 +133,6 @@ class RepositoryIndex:
                 break
         return tuple(chunks)
 
-
     def read_file(
         self,
         file_path: str,
@@ -135,24 +145,24 @@ class RepositoryIndex:
 
         _validate_relative_file_path(file_path)
         if line_start < 1 or line_end < line_start:
-            raise InputValidationError("Requested line range is invalid.")
+            msg = "Requested line range is invalid."
+            raise InputValidationError(msg)
         if line_end - line_start + 1 > max_lines:
-            raise InputValidationError(
-                f"Requested line range exceeds the {max_lines}-line agent limit."
-            )
+            msg = f"Requested line range exceeds the {max_lines}-line agent limit."
+            raise InputValidationError(msg)
         document = self._documents.get(file_path)
         if document is None:
             if file_path in self.omitted_files:
-                raise InputValidationError(
-                    "The requested file was omitted because the index byte budget was reached."
-                )
-            raise InputValidationError("The requested file is not present in the repository index.")
+                msg = "The requested file was omitted because the index byte budget was reached."
+                raise InputValidationError(msg)
+            msg = "The requested file is not present in the repository index."
+            raise InputValidationError(msg)
         if not document.lines:
-            raise InputValidationError("The requested file has no readable text lines.")
+            msg = "The requested file has no readable text lines."
+            raise InputValidationError(msg)
         if line_end > len(document.lines):
-            raise InputValidationError(
-                f"Requested line {line_end} exceeds file length {len(document.lines)}."
-            )
+            msg = f"Requested line {line_end} exceeds file length {len(document.lines)}."
+            raise InputValidationError(msg)
         content = "\n".join(document.lines[line_start - 1 : line_end])
         return EvidenceChunk(
             file_path=file_path,
@@ -172,11 +182,13 @@ class RepositoryIndex:
     ) -> tuple[EvidenceChunk, ...]:
         """Find statically extracted symbols and return source windows around them."""
 
-        if len(name) > 512:
-            raise InputValidationError("Symbol query exceeds the 512-character limit.")
+        if len(name) > _MAX_SYMBOL_QUERY_CHARS:
+            msg = "Symbol query exceeds the 512-character limit."
+            raise InputValidationError(msg)
         terms = tokenize(name, remove_stop_words=True)
         if not terms:
-            raise InputValidationError("Symbol query must contain a meaningful term.")
+            msg = "Symbol query must contain a meaningful term."
+            raise InputValidationError(msg)
         matches: list[tuple[float, SymbolRecord, IndexedDocument]] = []
         for document in self._documents.values():
             for symbol in document.symbols:
@@ -208,23 +220,28 @@ class RepositoryIndex:
         return tuple(sorted(self._documents))
 
 
-
 def _validate_relative_file_path(file_path: str) -> None:
-    if not file_path or len(file_path) > 1_024:
-        raise InputValidationError("File path must be between 1 and 1,024 characters.")
-    if any(ord(character) < 32 or ord(character) == 127 for character in file_path):
-        raise InputValidationError("File path must not contain control characters.")
+    if not file_path or len(file_path) > _MAX_FILE_PATH_CHARS:
+        msg = "File path must be between 1 and 1,024 characters."
+        raise InputValidationError(msg)
+    if any(
+        ord(character) < _CONTROL_CHAR_FLOOR or ord(character) == _DELETE_CHAR_CODEPOINT
+        for character in file_path
+    ):
+        msg = "File path must not contain control characters."
+        raise InputValidationError(msg)
     path = PurePosixPath(file_path)
     if path.is_absolute() or ".." in path.parts or str(path) != file_path:
-        raise InputValidationError("File path must be a normalized repository-relative path.")
+        msg = "File path must be a normalized repository-relative path."
+        raise InputValidationError(msg)
+
 
 def _safe_repository_path(root: Path, relative_path: str) -> Path:
     candidate = root / relative_path
     try:
         if candidate.is_symlink():
-            raise UnsafeRepositoryError(
-                f"Indexed path became a symbolic link: {relative_path!r}"
-            )
+            msg = f"Indexed path became a symbolic link: {relative_path!r}"
+            raise UnsafeRepositoryError(msg)
         resolved = candidate.resolve(strict=True)
         resolved.relative_to(root)
     except (OSError, ValueError) as exc:
@@ -239,19 +256,20 @@ def _safe_repository_path(root: Path, relative_path: str) -> Path:
 def _structural_priority(record: FileRecord, document: IndexedDocument) -> int:
     lower = record.path.casefold()
     name = Path(record.path).name.casefold()
+    priority = 6
     if record.is_entry_point:
-        return 0
-    if name in {"pyproject.toml", "requirements.txt", "setup.py"}:
-        return 1
-    if name.startswith("readme"):
-        return 2
-    if lower.endswith(("/settings.py", "/config.py", "/urls.py", "/routes.py")):
-        return 3
-    if document.symbols:
-        return 4
-    if record.language == "python":
-        return 5
-    return 6
+        priority = 0
+    elif name in {"pyproject.toml", "requirements.txt", "setup.py"}:
+        priority = 1
+    elif name.startswith("readme"):
+        priority = 2
+    elif lower.endswith(("/settings.py", "/config.py", "/urls.py", "/routes.py")):
+        priority = 3
+    elif document.symbols:
+        priority = 4
+    elif record.language == "python":
+        priority = 5
+    return priority
 
 
 def _build_priority(record: FileRecord) -> tuple[int, str]:
@@ -372,7 +390,7 @@ def _term_match_score(
     document: IndexedDocument,
     query_terms: tuple[str, ...],
 ) -> tuple[float, int]:
-    counts = {term: 0 for term in query_terms}
+    counts = dict.fromkeys(query_terms, 0)
     best_line_score = 0
     best_line = 1
     for index, line in enumerate(document.lines, start=1):

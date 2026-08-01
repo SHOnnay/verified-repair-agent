@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import contextlib
-from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
+from verirepo.agent.schemas import ModelAgentDecision
 from verirepo.application import service as service_module
 from verirepo.application.service import VeriRepoApplication
 from verirepo.config import Settings
-from verirepo.agent.schemas import ModelAgentDecision
 from verirepo.models import EvidenceChunk, FileRecord, RepoScan
 from verirepo.reasoning.schemas import ModelCitation, ModelGroundedResponse
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class FakeIndex:
@@ -81,9 +84,7 @@ class FakeAgentDriver:
             final=ModelGroundedResponse(
                 answer_text="Grounded agent explanation.",
                 grounded=True,
-                citations=(
-                    ModelCitation(file_path="app.py", line_start=1, line_end=1),
-                ),
+                citations=(ModelCitation(file_path="app.py", line_start=1, line_end=1),),
             ),
         )
 
@@ -93,7 +94,16 @@ def patched_application(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Veri
     scan = RepoScan(
         repo_url="https://github.com/example/project",
         commit_sha="a" * 40,
-        files=(FileRecord("app.py", "python", 10, True, "main", "parsed"),),
+        files=(
+            FileRecord(
+                path="app.py",
+                language="python",
+                size_bytes=10,
+                is_entry_point=True,
+                entry_point_reason="main",
+                parse_status="parsed",
+            ),
+        ),
         symbols=(),
         manifests=(),
         frameworks={},

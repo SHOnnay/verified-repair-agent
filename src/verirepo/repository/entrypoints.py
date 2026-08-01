@@ -79,8 +79,7 @@ def detect_entry_point(
                 name = _call_name(node.value)
                 if name in {"group", "command"}:
                     constructors.add("Click command registration")
-        for constructor in sorted(constructors):
-            reasons.append(f"constructs {constructor}")
+        reasons.extend(f"constructs {constructor}" for constructor in sorted(constructors))
 
     if not reasons:
         return False, None

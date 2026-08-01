@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from typer.testing import CliRunner
@@ -8,6 +8,9 @@ from typer.testing import CliRunner
 from verirepo import cli as cli_module
 from verirepo.cli import _write_report, app
 from verirepo.errors import InputValidationError
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 runner = CliRunner()
 

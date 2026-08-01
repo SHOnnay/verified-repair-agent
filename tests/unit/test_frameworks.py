@@ -33,9 +33,10 @@ def test_source_detection_is_explicitly_python_scoped_by_caller() -> None:
         file_path="app/main.py",
         source="from fastapi import FastAPI\n",
     )
-    assert matches == {"FastAPI": "source: FastAPI( in app/main.py"} or matches == {
-        "FastAPI": "source: from fastapi in app/main.py"
-    }
+    assert matches in (
+        {"FastAPI": "source: FastAPI( in app/main.py"},
+        {"FastAPI": "source: from fastapi in app/main.py"},
+    )
 
 
 def test_non_python_documentation_is_not_used_as_source_signal() -> None:

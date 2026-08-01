@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from typing import TYPE_CHECKING
 
 from verirepo.repository.manifests import dependency_key
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
 
 _DEPENDENCY_SIGNALS: dict[str, tuple[str, ...]] = {
     "FastAPI": ("fastapi",),

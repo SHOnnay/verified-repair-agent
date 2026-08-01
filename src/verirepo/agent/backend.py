@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from verirepo.agent.prompts import AGENT_SYSTEM_INSTRUCTION
 from verirepo.agent.schemas import ModelAgentDecision
-from verirepo.providers.base import StructuredModelBackend
+
+if TYPE_CHECKING:
+    from verirepo.providers.base import StructuredModelBackend
 
 
 class BackendAgentDriver:

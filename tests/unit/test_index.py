@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -9,15 +9,38 @@ from verirepo.errors import InputValidationError, UnsafeRepositoryError
 from verirepo.index.repository_index import build_repository_index
 from verirepo.models import FileRecord, RepoScan, SymbolRecord
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 
 def _scan() -> RepoScan:
     return RepoScan(
         repo_url="https://github.com/example/project",
         commit_sha="a" * 40,
         files=(
-            FileRecord("app.py", "python", 120, True, "main guard", "parsed"),
-            FileRecord("auth/service.py", "python", 180, False, None, "parsed"),
-            FileRecord("README.md", None, 80, False, None),
+            FileRecord(
+                path="app.py",
+                language="python",
+                size_bytes=120,
+                is_entry_point=True,
+                entry_point_reason="main guard",
+                parse_status="parsed",
+            ),
+            FileRecord(
+                path="auth/service.py",
+                language="python",
+                size_bytes=180,
+                is_entry_point=False,
+                entry_point_reason=None,
+                parse_status="parsed",
+            ),
+            FileRecord(
+                path="README.md",
+                language=None,
+                size_bytes=80,
+                is_entry_point=False,
+                entry_point_reason=None,
+            ),
         ),
         symbols=(
             SymbolRecord("auth/service.py", "AuthService", "class", 1, 5),
@@ -90,7 +113,16 @@ def test_index_rejects_path_escape(tmp_path: Path) -> None:
     scan = RepoScan(
         repo_url="https://github.com/example/project",
         commit_sha="a" * 40,
-        files=(FileRecord("../outside-index.py", "python", 14, False, None, "parsed"),),
+        files=(
+            FileRecord(
+                path="../outside-index.py",
+                language="python",
+                size_bytes=14,
+                is_entry_point=False,
+                entry_point_reason=None,
+                parse_status="parsed",
+            ),
+        ),
         symbols=(),
         manifests=(),
         frameworks={},
@@ -110,7 +142,16 @@ def test_index_rejects_symlink_that_appears_after_scan(tmp_path: Path) -> None:
     scan = RepoScan(
         repo_url="https://github.com/example/project",
         commit_sha="a" * 40,
-        files=(FileRecord("app.py", "python", 14, False, None, "parsed"),),
+        files=(
+            FileRecord(
+                path="app.py",
+                language="python",
+                size_bytes=14,
+                is_entry_point=False,
+                entry_point_reason=None,
+                parse_status="parsed",
+            ),
+        ),
         symbols=(),
         manifests=(),
         frameworks={},
@@ -125,7 +166,16 @@ def test_long_single_line_is_bounded_in_evidence(tmp_path: Path) -> None:
     scan = RepoScan(
         repo_url="https://github.com/example/project",
         commit_sha="a" * 40,
-        files=(FileRecord("app.py", "python", len(content), True, "main", "parsed"),),
+        files=(
+            FileRecord(
+                path="app.py",
+                language="python",
+                size_bytes=len(content),
+                is_entry_point=True,
+                entry_point_reason="main",
+                parse_status="parsed",
+            ),
+        ),
         symbols=(),
         manifests=(),
         frameworks={},

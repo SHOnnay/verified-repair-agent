@@ -13,7 +13,16 @@ def _scan() -> RepoScan:
     return RepoScan(
         repo_url="https://github.com/example/project",
         commit_sha="a" * 40,
-        files=(FileRecord("app.py", "python", 30, False, None, "parsed"),),
+        files=(
+            FileRecord(
+                path="app.py",
+                language="python",
+                size_bytes=30,
+                is_entry_point=False,
+                entry_point_reason=None,
+                parse_status="parsed",
+            ),
+        ),
         symbols=(),
         manifests=(),
         frameworks={},

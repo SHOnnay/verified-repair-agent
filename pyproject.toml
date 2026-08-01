@@ -56,7 +56,7 @@ packages = ["src/verirepo"]
 target-version = "py311"
 line-length = 100
 src = ["src", "tests"]
-
+extend-exclude = ["tests/fixtures"]
 [tool.ruff.lint]
 select = [
   "A", "ARG", "B", "BLE", "C4", "DTZ", "E", "EM", "ERA", "F", "FA",

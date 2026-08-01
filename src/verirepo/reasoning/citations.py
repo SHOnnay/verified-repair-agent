@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from verirepo.errors import CitationValidationError
 from verirepo.models import EvidenceChunk, GroundedAnswer, RepoScan
-from verirepo.reasoning.schemas import ModelCitation, ModelGroundedResponse
+
+if TYPE_CHECKING:
+    from verirepo.reasoning.schemas import ModelCitation, ModelGroundedResponse
 
 
 def _materialize_citation(
@@ -71,7 +75,8 @@ def validate_grounded_response(
         materialized.append(_materialize_citation(citation, evidence))
 
     if not materialized:
-        raise CitationValidationError("Grounded response had no unique valid citations.")
+        msg_0 = "Grounded response had no unique valid citations."
+        raise CitationValidationError(msg_0)
     return GroundedAnswer(
         answer_text=response.answer_text,
         citations=tuple(materialized),

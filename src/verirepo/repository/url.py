@@ -10,6 +10,9 @@ from verirepo.errors import InputValidationError
 
 _OWNER_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
 _REPOSITORY_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?")
+_CONTROL_CHAR_FLOOR = 32
+_DELETE_CHAR_CODEPOINT = 127
+_SEGMENT_COUNT = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +26,10 @@ class ValidatedRepositoryURL:
 
 
 def _reject_control_characters(value: str) -> None:
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
+    if any(
+        ord(character) < _CONTROL_CHAR_FLOOR or ord(character) == _DELETE_CHAR_CODEPOINT
+        for character in value
+    ):
         msg = "Repository URL must not contain control characters."
         raise InputValidationError(msg)
 
@@ -36,7 +42,7 @@ def _validated_port(parsed: SplitResult) -> int | None:
         raise InputValidationError(msg) from exc
 
 
-def validate_repository_url(value: str) -> ValidatedRepositoryURL:
+def validate_repository_url(value: str) -> ValidatedRepositoryURL:  # noqa: PLR0912, PLR0915
     """Validate an exact public ``https://github.com/owner/repo`` URL.
 
     Parsing is intentionally strict. VeriRepo does not accept shorthand, SSH URLs,
@@ -80,7 +86,7 @@ def validate_repository_url(value: str) -> ValidatedRepositoryURL:
         raise InputValidationError(msg)
 
     segments = parsed.path.split("/")
-    if len(segments) != 3 or segments[0] != "":
+    if len(segments) != _SEGMENT_COUNT or segments[0] != "":
         msg = "Repository URL path must be exactly /<owner>/<repository>."
         raise InputValidationError(msg)
     owner, repository = segments[1], segments[2]

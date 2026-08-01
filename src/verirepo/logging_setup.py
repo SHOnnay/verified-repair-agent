@@ -33,9 +33,7 @@ def configure_logging(*, verbose: bool = False) -> None:
     level = logging.DEBUG if verbose else logging.INFO
     handler = logging.StreamHandler()
     handler.addFilter(SecretRedactionFilter())
-    handler.setFormatter(
-        logging.Formatter("%(asctime)s %(levelname)s %(name)s event=%(message)s")
-    )
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s event=%(message)s"))
     root = logging.getLogger()
     root.handlers.clear()
     root.setLevel(level)

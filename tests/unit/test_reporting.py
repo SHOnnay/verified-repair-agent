@@ -12,7 +12,16 @@ def _scan() -> RepoScan:
     return RepoScan(
         repo_url="https://github.com/example/project",
         commit_sha="a" * 40,
-        files=(FileRecord("app|main.py", "python", 10, True, "main guard", "parsed"),),
+        files=(
+            FileRecord(
+                path="app|main.py",
+                language="python",
+                size_bytes=10,
+                is_entry_point=True,
+                entry_point_reason="main guard",
+                parse_status="parsed",
+            ),
+        ),
         symbols=(),
         manifests=(),
         frameworks={"FastAPI": "source: FastAPI"},
@@ -29,7 +38,11 @@ def _answer() -> GroundedAnswer:
         "term_match",
         2.0,
     )
-    return GroundedAnswer("The file initializes the value.", (chunk,), True)
+    return GroundedAnswer(
+        answer_text="The file initializes the value.",
+        citations=(chunk,),
+        grounded=True,
+    )
 
 
 def test_render_analysis_report_contains_identity_and_boundary() -> None:
@@ -65,7 +78,12 @@ def test_render_question_and_localization_reports() -> None:
 
 
 def test_ungrounded_answer_renders_reason() -> None:
-    answer = GroundedAnswer("Not found.", (), False, "No evidence")
+    answer = GroundedAnswer(
+        answer_text="Not found.",
+        citations=(),
+        grounded=False,
+        refusal_reason="No evidence",
+    )
     report = render_question_report(scan=_scan(), question="Unknown?", answer=answer)
     assert "Not grounded" in report
     assert "No evidence" in report

@@ -5,8 +5,10 @@ from __future__ import annotations
 import html
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from verirepo.models import AgentRunResult, EvidenceChunk, GroundedAnswer, RepoScan
+if TYPE_CHECKING:
+    from verirepo.models import AgentRunResult, EvidenceChunk, GroundedAnswer, RepoScan
 
 _BIDI_CONTROLS = frozenset(
     chr(codepoint)
@@ -18,17 +20,21 @@ _BIDI_CONTROLS = frozenset(
         *range(0x2066, 0x206A),
     )
 )
+_CONTROL_CHAR_FLOOR = 32
+_DELETE_CHAR_CODEPOINT = 127
 
 
 def _sanitize_controls(value: str, *, preserve_newlines: bool) -> str:
     safe: list[str] = []
     for character in value:
         codepoint = ord(character)
-        if character == "\t":
+        if character == "\t" or (character == "\n" and preserve_newlines):
             safe.append(character)
-        elif character == "\n" and preserve_newlines:
-            safe.append(character)
-        elif codepoint < 32 or codepoint == 127 or character in _BIDI_CONTROLS:
+        elif (
+            codepoint < _CONTROL_CHAR_FLOOR
+            or codepoint == _DELETE_CHAR_CODEPOINT
+            or character in _BIDI_CONTROLS
+        ):
             safe.append(f"\\u{codepoint:04x}")
         else:
             safe.append(character)
@@ -60,7 +66,7 @@ def _fenced_excerpt(chunk: EvidenceChunk, *, max_chars: int = 8_000) -> str:
     fence = "`" * max(4, longest_run + 1)
     language = "python" if Path(chunk.file_path).suffix.casefold() == ".py" else "text"
     return (
-        f"**`{_inline(chunk.file_path)}` lines {chunk.line_start}–{chunk.line_end}**\n\n"
+        f"**`{_inline(chunk.file_path)}` lines {chunk.line_start}-{chunk.line_end}**\n\n"
         f"{fence}{language}\n{numbered}\n{fence}"
     )
 
@@ -77,16 +83,22 @@ def _answer_section(answer: GroundedAnswer) -> str:
 
 
 def _repository_overview(scan: RepoScan) -> str:
-    framework_rows = "\n".join(
-        f"| {_inline(name)} | {_inline(signal)} |"
-        for name, signal in sorted(scan.frameworks.items())
-    ) or "| None detected | — |"
+    framework_rows = (
+        "\n".join(
+            f"| {_inline(name)} | {_inline(signal)} |"
+            for name, signal in sorted(scan.frameworks.items())
+        )
+        or "| None detected | — |"
+    )
     all_entry_points = [item for item in scan.files if item.is_entry_point]
     entry_points = all_entry_points[:100]
-    entry_lines = "\n".join(
-        f"- `{_inline(item.path)}` — {_inline(item.entry_point_reason or 'detected')}"
-        for item in entry_points
-    ) or "- None detected"
+    entry_lines = (
+        "\n".join(
+            f"- `{_inline(item.path)}` — {_inline(item.entry_point_reason or 'detected')}"
+            for item in entry_points
+        )
+        or "- None detected"
+    )
     if len(all_entry_points) > len(entry_points):
         entry_lines += f"\n- … {len(all_entry_points) - len(entry_points)} more omitted"
     all_dependencies = sorted(
@@ -182,7 +194,7 @@ def render_localization_report(
 
     rows = "\n".join(
         f"| {position} | `{_inline(chunk.file_path)}` | {chunk.score:.4f} | "
-        f"{_inline(chunk.match_reason)} | {chunk.line_start}–{chunk.line_end} |"
+        f"{_inline(chunk.match_reason)} | {chunk.line_start}-{chunk.line_end} |"
         for position, chunk in enumerate(ranked_evidence, start=1)
     )
     if not rows:
@@ -219,9 +231,7 @@ def render_investigation_report(
                 str(step.step_number),
                 _inline(step.action),
                 _inline(step.action_reason),
-                _inline(
-                    ", ".join(f"{name}={value}" for name, value in step.arguments) or "—"
-                ),
+                _inline(", ".join(f"{name}={value}" for name, value in step.arguments) or "—"),
                 _inline(step.result_summary),
             )
         )

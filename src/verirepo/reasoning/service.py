@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from verirepo.errors import CitationValidationError
 from verirepo.models import EvidenceChunk, GroundedAnswer, RepoScan
 from verirepo.reasoning.citations import validate_grounded_response
 from verirepo.reasoning.prompts import build_reasoning_prompt, build_repair_prompt
-from verirepo.reasoning.schemas import ModelGroundedResponse
+
+if TYPE_CHECKING:
+    from verirepo.reasoning.schemas import ModelGroundedResponse
 
 
 class StructuredReasoner(Protocol):

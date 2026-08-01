@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 
-from verirepo.models import AgentTraceStep, EvidenceChunk, RepoScan
+if TYPE_CHECKING:
+    from verirepo.models import AgentTraceStep, EvidenceChunk, RepoScan
 
 AGENT_SYSTEM_INSTRUCTION = """You are VeriRepo Investigator, a read-only repository agent.
 You independently choose the next registered tool needed to answer the user's goal.

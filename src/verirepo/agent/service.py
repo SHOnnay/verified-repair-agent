@@ -3,14 +3,10 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from verirepo.agent.prompts import build_agent_prompt
-from verirepo.agent.schemas import ModelAgentDecision
-from verirepo.config import Settings
 from verirepo.errors import CitationValidationError, InputValidationError
-from verirepo.index import RepositoryIndex
 from verirepo.models import (
     AgentRunResult,
     AgentTraceStep,
@@ -19,6 +15,24 @@ from verirepo.models import (
     RepoScan,
 )
 from verirepo.reasoning.citations import validate_grounded_response
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from verirepo.agent.schemas import ModelAgentDecision
+    from verirepo.config import Settings
+    from verirepo.index import RepositoryIndex
+    from verirepo.reasoning.schemas import ModelGroundedResponse
+_MAX_GOAL_CHARS = 4_000
+_MAX_CITATION_FAILURES = 2
+
+
+def _require_final_response(decision: ModelAgentDecision) -> ModelGroundedResponse:
+    final = decision.final
+    if final is None:
+        msg = "finish decision is missing final response data"
+        raise InputValidationError(msg)
+    return final
 
 
 class AgentDecisionDriver(Protocol):
@@ -51,9 +65,11 @@ class RepositoryInvestigationAgent:
 
         normalized_goal = goal.strip()
         if not normalized_goal:
-            raise InputValidationError("Investigation goal must not be empty.")
-        if len(normalized_goal) > 4_000:
-            raise InputValidationError("Investigation goal exceeds 4,000 characters.")
+            msg = "Investigation goal must not be empty."
+            raise InputValidationError(msg)
+        if len(normalized_goal) > _MAX_GOAL_CHARS:
+            msg = "Investigation goal exceeds 4,000 characters."
+            raise InputValidationError(msg)
 
         evidence: tuple[EvidenceChunk, ...] = ()
         trace: tuple[AgentTraceStep, ...] = ()
@@ -73,26 +89,28 @@ class RepositoryInvestigationAgent:
             arguments = _decision_arguments(decision)
 
             if decision.action == "finish":
-                assert decision.final is not None  # enforced by the Pydantic schema
+                final_response = _require_final_response(decision)
                 try:
                     answer = validate_grounded_response(
-                        response=decision.final,
+                        response=final_response,
                         evidence=evidence,
                         scan=scan,
                     )
                 except CitationValidationError as exc:
                     citation_failures += 1
                     validation_feedback = (
-                        "Final answer failed deterministic citation validation: "
-                        f"{str(exc)[:800]}"
+                        f"Final answer failed deterministic citation validation: {str(exc)[:800]}"
                     )
-                    trace = (*trace, _trace_step(
-                        step_number=step_number,
-                        decision=decision,
-                        arguments=arguments,
-                        result_summary=validation_feedback,
-                    ))
-                    if citation_failures >= 2:
+                    trace = (
+                        *trace,
+                        _trace_step(
+                            step_number=step_number,
+                            decision=decision,
+                            arguments=arguments,
+                            result_summary=validation_feedback,
+                        ),
+                    )
+                    if citation_failures >= _MAX_CITATION_FAILURES:
                         return _safe_stop(
                             trace=trace,
                             reason="citation_validation_failed_twice",
@@ -103,15 +121,18 @@ class RepositoryInvestigationAgent:
                         )
                     continue
 
-                trace = (*trace, _trace_step(
-                    step_number=step_number,
-                    decision=decision,
-                    arguments=arguments,
-                    result_summary=(
-                        f"Finished with grounded={answer.grounded} and "
-                        f"{len(answer.citations)} validated citation(s)."
+                trace = (
+                    *trace,
+                    _trace_step(
+                        step_number=step_number,
+                        decision=decision,
+                        arguments=arguments,
+                        result_summary=(
+                            f"Finished with grounded={answer.grounded} and "
+                            f"{len(answer.citations)} validated citation(s)."
+                        ),
                     ),
-                ))
+                )
                 return AgentRunResult(
                     answer=answer,
                     trace=trace,
@@ -123,12 +144,15 @@ class RepositoryInvestigationAgent:
             if successful_calls[fingerprint] > 0:
                 result_summary = "Blocked an identical successful tool call to prevent loops."
                 validation_feedback = result_summary
-                trace = (*trace, _trace_step(
-                    step_number=step_number,
-                    decision=decision,
-                    arguments=arguments,
-                    result_summary=result_summary,
-                ))
+                trace = (
+                    *trace,
+                    _trace_step(
+                        step_number=step_number,
+                        decision=decision,
+                        arguments=arguments,
+                        result_summary=result_summary,
+                    ),
+                )
                 continue
 
             try:
@@ -145,12 +169,15 @@ class RepositoryInvestigationAgent:
                 result_summary = f"Tool input rejected: {str(exc)[:800]}"
                 validation_feedback = result_summary
 
-            trace = (*trace, _trace_step(
-                step_number=step_number,
-                decision=decision,
-                arguments=arguments,
-                result_summary=result_summary,
-            ))
+            trace = (
+                *trace,
+                _trace_step(
+                    step_number=step_number,
+                    decision=decision,
+                    arguments=arguments,
+                    result_summary=result_summary,
+                ),
+            )
 
         return _safe_stop(
             trace=trace,
@@ -171,23 +198,22 @@ class RepositoryInvestigationAgent:
         if decision.action == "inspect_structure":
             return index.architecture_evidence(limit=min(limit, 10))
         if decision.action == "search_code":
-            assert decision.query is not None
-            return index.rank(decision.query, limit=min(limit, 10))
+            query = _require_query(decision)
+            return index.rank(query, limit=min(limit, 10))
         if decision.action == "find_symbol":
-            assert decision.query is not None
-            return index.find_symbol(decision.query, limit=min(limit, 10))
+            query = _require_query(decision)
+            return index.find_symbol(query, limit=min(limit, 10))
         if decision.action == "read_file":
-            assert decision.file_path is not None
-            assert decision.line_start is not None
-            assert decision.line_end is not None
+            file_path, line_start, line_end = _require_read_file_arguments(decision)
             chunk = index.read_file(
-                decision.file_path,
-                line_start=decision.line_start,
-                line_end=decision.line_end,
+                file_path,
+                line_start=line_start,
+                line_end=line_end,
                 max_lines=self._settings.agent_max_read_lines,
             )
             return (chunk,)
-        raise InputValidationError(f"Unregistered agent action: {decision.action}")
+        msg = f"Unregistered agent action: {decision.action}"
+        raise InputValidationError(msg)
 
     def _fit_prompt(
         self,
@@ -216,10 +242,11 @@ class RepositoryInvestigationAgent:
                 validation_feedback=validation_feedback,
             )
         if len(prompt) > self._settings.agent_max_context_chars:
-            raise InputValidationError(
+            msg = (
                 "Agent state exceeds the configured context budget before repository "
                 "evidence can be included."
             )
+            raise InputValidationError(msg)
         return visible, prompt
 
 
@@ -230,6 +257,24 @@ def _decision_arguments(decision: ModelAgentDecision) -> tuple[tuple[str, str], 
         if value is not None:
             values.append((name, str(value)))
     return tuple(values)
+
+
+def _require_query(decision: ModelAgentDecision) -> str:
+    query = decision.query
+    if query is None:
+        msg = f"{decision.action} decision is missing a query"
+        raise InputValidationError(msg)
+    return query
+
+
+def _require_read_file_arguments(decision: ModelAgentDecision) -> tuple[str, int, int]:
+    file_path = decision.file_path
+    line_start = decision.line_start
+    line_end = decision.line_end
+    if file_path is None or line_start is None or line_end is None:
+        msg = "read_file decision is missing file path or line bounds"
+        raise InputValidationError(msg)
+    return file_path, line_start, line_end
 
 
 def _trace_step(

@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from verirepo.config import Settings
 from verirepo.errors import RepositoryLimitError, UnsafeRepositoryError
 from verirepo.repository.walker import walk_repository
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_walker_is_deterministic_and_skips_ignored_content(tmp_path: Path) -> None:
