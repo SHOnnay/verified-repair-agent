@@ -1,0 +1,7 @@
+[project]
+name = "tiny-fastapi"
+version = "0.1.0"
+dependencies = ["fastapi>=0.115", "pydantic>=2"]
+
+[project.scripts]
+tiny-api = "app.main:run"

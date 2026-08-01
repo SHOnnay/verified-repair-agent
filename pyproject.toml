@@ -1,0 +1,118 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "verirepo"
+version = "0.3.0.dev0"
+description = "Audit-first read-only repository investigation agent for engineers."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [
+  { name = "VeriRepo Contributors" },
+]
+keywords = ["repository", "codebase", "onboarding", "ai", "agent", "github", "cli"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Documentation",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+  "pydantic>=2.11,<3",
+  "rich>=14,<15",
+  "typer>=0.16,<1",
+]
+
+[project.optional-dependencies]
+gemini = ["google-genai>=1.30,<2"]
+
+[project.scripts]
+verirepo = "verirepo.cli:app"
+
+[dependency-groups]
+dev = [
+  "bandit>=1.8,<2",
+  "build>=1.2,<2",
+  "mypy>=1.17,<2",
+  "pre-commit>=4.3,<5",
+  "pytest>=9,<10",
+  "pytest-cov>=7,<8",
+  "ruff>=0.12,<1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/verirepo"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "A", "ARG", "B", "BLE", "C4", "DTZ", "E", "EM", "ERA", "F", "FA",
+  "FBT", "FLY", "G", "I", "ICN", "INP", "ISC", "LOG", "N", "PERF",
+  "PIE", "PL", "PT", "PTH", "PYI", "RET", "RSE", "RUF", "S", "SIM",
+  "SLF", "T10", "T20", "TC", "TRY", "UP", "W",
+]
+ignore = [
+  "COM812",
+  "ISC001",
+  "PLR0913",
+  "S101",
+  "TRY003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["ARG001", "PLR2004", "S101", "SLF001"]
+"scripts/**/*.py" = ["T201"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["verirepo"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+show_error_codes = true
+pretty = true
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["google.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+addopts = "-ra --strict-config --strict-markers"
+testpaths = ["tests"]
+norecursedirs = ["tests/fixtures"]
+markers = [
+  "live: requires public network access and is excluded from normal CI",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["verirepo"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 80
+exclude_also = [
+  "if TYPE_CHECKING:",
+  "if __name__ == .__main__.:",
+]
+
+[tool.bandit]
+exclude_dirs = ["tests"]
+skips = ["B404", "B603", "B607"]

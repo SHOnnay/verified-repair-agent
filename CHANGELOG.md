@@ -1,0 +1,61 @@
+# Changelog
+
+All notable changes will be documented here. The project follows Semantic Versioning once
+the first public release is tagged.
+
+## [Unreleased]
+
+### Added for the `0.2.0` agentic development build
+
+- public `investigate` CLI command;
+- bounded single-agent repository investigation loop;
+- strict structured model actions: `inspect_structure`, `search_code`, `find_symbol`,
+  `read_file`, and `finish`;
+- deterministic validation and execution of model-selected read-only tools;
+- exact indexed file-range reads and AST symbol lookup tools;
+- step, context, per-tool output, exact-read, and duplicate-call limits;
+- safe stop after repeated invalid final citations or step-budget exhaustion;
+- auditable Markdown tool traces that exclude private chain-of-thought;
+- agent-specific security, architecture, limitation, and evaluation documentation;
+- current configurable Gemini default updated to `gemini-3.6-flash` after model-lifecycle
+  review;
+- tests for agent decisions, tool loops, invalid citations, repeated calls, budgets,
+  prompts, reports, application integration, CLI exposure, and Gemini adapter behavior.
+
+### Existing `0.1` foundation
+
+- strict public GitHub URL validation;
+- hardened, bounded shallow cloning and workspace cleanup;
+- deterministic file walking with symlink, binary, size, count, and warning controls;
+- static Python manifests, framework signals, entry-point heuristics, and AST symbols;
+- frozen scan/evidence/answer contracts;
+- bounded lexical repository index and transparent issue-file ranking;
+- Gemini structured-output integration with configurable model and timeout;
+- JSON-escaped untrusted evidence prompts;
+- deterministic citation validation and one repair attempt;
+- architecture, Q&A, and issue-localization Markdown reports;
+- public `analyze`, `ask`, and `localize` CLI commands;
+- safe output overwrite behavior and stable exit codes;
+- CI, security, contribution, and implementation documentation.
+
+### Pending before `v0.2.0`
+
+- generate and commit `uv.lock` in a network-enabled environment;
+- run Ruff, strict mypy, Bandit, package build, and clean-install certification;
+- execute live acceptance tests against at least three public Python repositories;
+- execute live Gemini agent tests with a dedicated low-privilege development key;
+- add source-evidence secret redaction before provider submission and report display;
+- create a versioned repository-Q&A and issue-localization benchmark;
+- measure answer support, top-k recall, refusals, tool calls, latency, and token cost;
+- record the MLH demo and capture reproducible redacted sample reports.
+
+## 0.3.0.dev0
+
+- made Ollama the default no-key model provider;
+- introduced a provider-neutral structured model protocol;
+- added a standard-library Ollama HTTP backend with strict JSON Schema output;
+- added loopback-only default endpoint policy, redirect rejection, proxy bypass, and response limits;
+- moved Gemini support behind an optional package extra;
+- added provider/model configuration and the `verirepo doctor` command;
+- preserved Gemini compatibility wrappers;
+- documented the product pivot from standalone repository Q&A to the repository-intelligence subsystem of a verified repair agent.

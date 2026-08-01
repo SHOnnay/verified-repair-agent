@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environments
+.venv/
+.env
+
+# Build
+build/
+dist/
+
+# VeriRepo runtime
+.verirepo/
+reports/
+*.log
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
