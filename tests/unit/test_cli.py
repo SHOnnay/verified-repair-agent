@@ -46,6 +46,11 @@ def test_doctor_renders_provider_health(monkeypatch) -> None:
                 parameter_size="4B",
                 quantization="Q4",
                 context_length=8192,
+                native_schema_supported=True,
+                fallback_json_supported=True,
+                runtime_mode="validated_json_fallback",
+                native_schema_detail="native ok",
+                fallback_json_detail="fallback ok",
             )
 
     monkeypatch.setattr("verirepo.cli.create_model_backend", lambda _settings: Backend())
@@ -54,3 +59,4 @@ def test_doctor_renders_provider_health(monkeypatch) -> None:
     assert "Provider: ollama" in result.stdout
     assert "Model: test-model" in result.stdout
     assert "Model context: 8192" in result.stdout
+    assert "Selected runtime mode: validated_json_fallback" in result.stdout

@@ -153,6 +153,21 @@ def doctor(
             rows.append(f"Quantization: {health.quantization}")
         if health.context_length is not None:
             rows.append(f"Model context: {health.context_length}")
+        if health.native_schema_supported is not None:
+            rows.append(
+                "Native schema supported: " + ("yes" if health.native_schema_supported else "no")
+            )
+        if health.fallback_json_supported is not None:
+            rows.append(
+                "Validated JSON fallback supported: "
+                + ("yes" if health.fallback_json_supported else "no")
+            )
+        if health.runtime_mode:
+            rows.append(f"Selected runtime mode: {health.runtime_mode}")
+        if health.native_schema_detail:
+            rows.append(f"Native schema detail: {health.native_schema_detail}")
+        if health.fallback_json_detail:
+            rows.append(f"Fallback detail: {health.fallback_json_detail}")
         return "\n".join(rows) + "\n"
 
     _execute(command, verbose=verbose)

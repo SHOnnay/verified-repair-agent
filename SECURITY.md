@@ -46,7 +46,10 @@ outside the current CLI adversary model.
 - Ollama is restricted to loopback endpoints unless the user explicitly enables remote access.
 - Provider URLs cannot contain credentials, paths, queries, or fragments.
 - Ollama redirects and environment proxy routing are disabled.
-- Provider responses are size-bounded and must satisfy a strict local schema.
+- `verirepo doctor` reports ready only after a real structured-output round trip succeeds.
+- Native-schema mode is used only when a small probe and the exact schema probe both succeed.
+- If Ollama rejects the exact schema grammar, VeriRepo falls back to JSON mode with the response contract repeated in the prompt and local Pydantic validation.
+- Fallback mode parses exactly one JSON object, rejects trailing content, permits at most one repair attempt, and never executes an invalid model action.
 - Selecting a remote endpoint changes the privacy boundary; it must be treated as a cloud service.
 
 ### Known residual risks

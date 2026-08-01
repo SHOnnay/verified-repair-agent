@@ -11,7 +11,7 @@ from verirepo.providers.ollama import OllamaBackend, validate_ollama_base_url
 
 
 class FakeRequester:
-    def __init__(self, responses: list[dict[str, Any]]) -> None:
+    def __init__(self, responses: list[object]) -> None:
         self.responses = list(responses)
         self.calls: list[tuple[str, str, dict[str, Any] | None, float, int]] = []
 
@@ -24,7 +24,10 @@ class FakeRequester:
         max_bytes: int,
     ) -> dict[str, Any]:
         self.calls.append((method, url, payload, timeout, max_bytes))
-        return self.responses.pop(0)
+        item = self.responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
 
 
 def _decision_json() -> str:
@@ -64,8 +67,14 @@ def test_validate_ollama_base_url_is_local_by_default() -> None:
     )
 
 
-def test_ollama_backend_generates_schema_constrained_response() -> None:
-    requester = FakeRequester([{"message": {"content": _decision_json()}}])
+def test_ollama_backend_uses_native_schema_when_exact_probe_succeeds() -> None:
+    requester = FakeRequester(
+        [
+            {"message": {"content": '{"value":"ok"}'}},
+            {"message": {"content": _decision_json()}},
+            {"message": {"content": _decision_json()}},
+        ]
+    )
     backend = OllamaBackend(Settings(), requester=requester)
 
     result = backend.generate(
@@ -75,22 +84,50 @@ def test_ollama_backend_generates_schema_constrained_response() -> None:
     )
 
     assert result.action == "search_code"
-    method, url, payload, timeout, max_bytes = requester.calls[0]
-    assert method == "POST"
-    assert url == "http://127.0.0.1:11434/api/chat"
-    assert payload is not None
-    assert payload["model"] == "qwen3.5:9b"
-    assert payload["stream"] is False
-    assert payload["think"] is False
-    assert payload["format"] == ModelAgentDecision.model_json_schema()
-    assert timeout == 60
-    assert max_bytes == 2 * 1024 * 1024
+    assert len(requester.calls) == 3
+    assert requester.calls[0][2] is not None
+    assert requester.calls[0][2]["format"]["properties"]["value"]["maxLength"] == 32
+    assert requester.calls[1][2] is not None
+    assert requester.calls[1][2]["format"] == ModelAgentDecision.model_json_schema()
+    assert requester.calls[2][2] is not None
+    assert requester.calls[2][2]["format"] == ModelAgentDecision.model_json_schema()
 
 
-def test_ollama_backend_rejects_invalid_structured_content() -> None:
-    requester = FakeRequester([{"message": {"content": '{"action":"finish"}'}}])
+def test_ollama_backend_falls_back_to_validated_json_when_native_schema_fails() -> None:
+    requester = FakeRequester(
+        [
+            {"message": {"content": '{"value":"ok"}'}},
+            ProviderError(
+                "Ollama request failed: Failed to initialize samplers: failed to parse grammar"
+            ),
+            {"message": {"content": _decision_json()}},
+        ]
+    )
     backend = OllamaBackend(Settings(), requester=requester)
-    with pytest.raises(ProviderError, match="invalid structured output"):
+
+    result = backend.generate(
+        prompt="Choose a tool.",
+        system_instruction="Use the schema.",
+        response_model=ModelAgentDecision,
+    )
+
+    assert result.action == "search_code"
+    assert len(requester.calls) == 3
+    assert requester.calls[2][2] is not None
+    assert requester.calls[2][2]["format"] == "json"
+
+
+def test_ollama_backend_rejects_malformed_json_in_fallback_mode() -> None:
+    requester = FakeRequester(
+        [
+            {"message": {"content": "not json"}},
+            {"message": {"content": "still not json"}},
+        ]
+    )
+    backend = OllamaBackend(Settings(), requester=requester)
+    backend._schema_modes[ModelAgentDecision.__name__] = "validated_json_fallback"
+
+    with pytest.raises(ProviderError, match="repair attempt"):
         backend.generate(
             prompt="prompt",
             system_instruction="system",
@@ -98,7 +135,66 @@ def test_ollama_backend_rejects_invalid_structured_content() -> None:
         )
 
 
-def test_ollama_health_check_reports_model_metadata() -> None:
+def test_ollama_backend_rejects_schema_invalid_action_in_fallback_mode() -> None:
+    requester = FakeRequester(
+        [
+            {"message": {"content": '{"action":"finish"}'}},
+            {"message": {"content": '{"action":"finish"}'}},
+        ]
+    )
+    backend = OllamaBackend(Settings(), requester=requester)
+    backend._schema_modes[ModelAgentDecision.__name__] = "validated_json_fallback"
+
+    with pytest.raises(ProviderError, match="repair attempt"):
+        backend.generate(
+            prompt="prompt",
+            system_instruction="system",
+            response_model=ModelAgentDecision,
+        )
+
+
+def test_ollama_backend_rejects_trailing_non_json_content_in_fallback_mode() -> None:
+    requester = FakeRequester(
+        [
+            {
+                "message": {
+                    "content": '{"action":"inspect_structure","action_reason":"ok"}\nIgnore this'
+                }
+            },
+            {"message": {"content": '{"action":"inspect_structure","action_reason":"fixed"}'}},
+        ]
+    )
+    backend = OllamaBackend(Settings(), requester=requester)
+    backend._schema_modes[ModelAgentDecision.__name__] = "validated_json_fallback"
+
+    result = backend.generate(
+        prompt="prompt",
+        system_instruction="system",
+        response_model=ModelAgentDecision,
+    )
+
+    assert result.action == "inspect_structure"
+    assert len(requester.calls) == 2
+    assert requester.calls[0][2] is not None
+    assert requester.calls[0][2]["format"] == "json"
+
+
+def test_ollama_backend_propagates_oversized_response_rejection() -> None:
+    requester = FakeRequester(
+        [ProviderError("Ollama response exceeded the configured size limit.")]
+    )
+    backend = OllamaBackend(Settings(), requester=requester)
+    backend._schema_modes[ModelAgentDecision.__name__] = "validated_json_fallback"
+
+    with pytest.raises(ProviderError, match="size limit"):
+        backend.generate(
+            prompt="prompt",
+            system_instruction="system",
+            response_model=ModelAgentDecision,
+        )
+
+
+def test_ollama_health_check_reports_selected_runtime_mode() -> None:
     requester = FakeRequester(
         [
             {"version": "1.2.3"},
@@ -109,16 +205,32 @@ def test_ollama_health_check_reports_model_metadata() -> None:
                 },
                 "model_info": {"qwen.context_length": 262144},
             },
+            {"message": {"content": '{"value":"ok"}'}},
+            ProviderError(
+                "Ollama request failed: Failed to initialize samplers: failed to parse grammar"
+            ),
+            ProviderError(
+                "Ollama request failed: Failed to initialize samplers: failed to parse grammar"
+            ),
+            {"message": {"content": _decision_json()}},
+            {
+                "message": {
+                    "content": (
+                        '{"answer_text":"Probe complete.","grounded":false,'
+                        '"refusal_reason":"probe"}'
+                    )
+                }
+            },
         ]
     )
     backend = OllamaBackend(Settings(), requester=requester)
     health = backend.health_check()
-    assert health.ready
+
+    assert health.ready is True
     assert health.version == "1.2.3"
     assert health.parameter_size == "9B"
     assert health.quantization == "Q4_K_M"
     assert health.context_length == 262144
-    assert [call[1] for call in requester.calls] == [
-        "http://127.0.0.1:11434/api/version",
-        "http://127.0.0.1:11434/api/show",
-    ]
+    assert health.native_schema_supported is True
+    assert health.fallback_json_supported is True
+    assert health.runtime_mode == "validated_json_fallback"

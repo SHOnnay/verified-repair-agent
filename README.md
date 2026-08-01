@@ -19,7 +19,7 @@ Issue
   → human approval
 ```
 
-> **Current status:** `v0.3.0.dev0`. The provider-neutral model boundary and local Ollama backend are implemented. Ollama is now the default and requires no API key. Gemini is optional. Repair execution, sandboxing, test reproduction, patching, and verification are not implemented yet.
+> **Current status:** `v0.3.0.dev0`. The provider-neutral model boundary and local Ollama backend are implemented. Ollama is the default and requires no API key. The backend now negotiates between native-schema mode and a validated JSON fallback mode, and `verirepo doctor` performs a real structured round trip before reporting readiness. Gemini is optional. Repair execution, sandboxing, test reproduction, patching, and verification are not implemented yet.
 
 ## What works now
 
@@ -31,9 +31,10 @@ Issue
 - a bounded read-only investigation agent;
 - deterministic file-and-line citation validation;
 - Markdown reports with a safe operational trace;
-- local Ollama structured-output backend by default;
+- local Ollama structured-output support by default;
+- native-schema probing with automatic validated JSON fallback for incompatible Ollama grammars;
 - optional Gemini backend behind the same application boundary;
-- a `doctor` command that checks the configured model service and model installation.
+- a `doctor` command that checks the configured model service, model installation, and selected structured-output mode.
 
 ## Local-first quick start
 
@@ -43,17 +44,17 @@ Prerequisites:
 - Git on `PATH`;
 - Ollama running locally.
 
-Install and pull the normal local model profile:
+Install and pull the default model profile:
 
 ```bash
 ollama pull qwen3.5:9b
 ```
 
-A lower-resource profile can be selected explicitly:
+For the smaller free local profiles validated during certification:
 
 ```bash
-ollama pull qwen3.5:4b
-export VERIREPO_MODEL=qwen3.5:4b
+ollama pull qwen2.5:3b
+export VERIREPO_OLLAMA_MODEL=qwen2.5:3b
 ```
 
 Install the package and check readiness:
@@ -67,13 +68,16 @@ Expected readiness output resembles:
 
 ```text
 Provider: ollama
-Model: qwen3.5:9b
+Model: qwen2.5:3b
 Ready: yes
-Detail: Ollama server is reachable and the configured model is installed.
+Detail: Structured round-trip probe succeeded.
 Endpoint: http://127.0.0.1:11434
+Native schema supported: yes
+Validated JSON fallback supported: yes
+Selected runtime mode: validated_json_fallback
 ```
 
-No API key is required in local mode.
+No API key is required in local mode. For slower local models and longer prompts, increase `VERIREPO_PROVIDER_TIMEOUT_MS` above the 60-second default.
 
 ## Commands
 
@@ -165,6 +169,10 @@ Repository and process resource limits remain configurable in `.env.example` and
 - malformed JSON and schema-invalid output are rejected;
 - model action output does not bypass deterministic tool validation;
 - Gemini credentials are read only when Gemini is selected and are redacted from errors.
+- `doctor` reports ready only after a real structured-output round trip succeeds;
+- native-schema mode is used only when the exact schema probe succeeds;
+- incompatible Ollama schema grammars fall back to JSON mode with local validation;
+- fallback mode parses exactly one JSON object, allows one repair attempt, and still blocks invalid actions.
 
 ## Read-only agent tools
 
@@ -190,14 +198,12 @@ python -m build
 Checks completed in the current environment:
 
 ```text
-132 tests passed
-83.24% combined line/branch coverage
-Python source and test compilation passed
-No Python source/test line exceeds 100 characters
-CLI local-provider failure path returned the documented provider exit code
+139 tests passed
+81.83% combined line/branch coverage
+Ruff format, Ruff lint, mypy, Bandit, build, and clean wheel install passed
+Installed CLI local-provider failure path returned the documented provider exit code
+Installed CLI local-model doctor passed with qwen2.5:3b in validated_json_fallback mode
 ```
-
-Ruff, mypy, Bandit, dependency locking, and package building could not be executed because the environment could not reach package registries. They remain configured release gates.
 
 ## Repository layout
 
@@ -231,3 +237,4 @@ See:
 - [`docs/MILESTONE_1_LOCAL_MODEL_LAYER.md`](docs/MILESTONE_1_LOCAL_MODEL_LAYER.md)
 - [`docs/PROJECT_PIVOT_LOCAL_FIRST_VERIFIED_REPAIR_AGENT.md`](docs/PROJECT_PIVOT_LOCAL_FIRST_VERIFIED_REPAIR_AGENT.md)
 - [`SECURITY.md`](SECURITY.md)
+- [`docs/MODEL_COMPATIBILITY.md`](docs/MODEL_COMPATIBILITY.md)

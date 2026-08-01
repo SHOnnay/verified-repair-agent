@@ -1,30 +1,44 @@
-# Implementation Report — Milestone 1 Certification
+# Implementation Report — Milestone 1 Live Runtime Fix
 
 ## Scope
 
-Milestone 1 was imported from the supplied ZIP, baselined on `main`, and certified on `certify/milestone-1-local-model` with environment-bound validation on macOS.
+This report covers:
+
+- ZIP import and baseline certification already completed on `main` and `certify/milestone-1-local-model`;
+- the live Ollama runtime compatibility fix implemented on `fix/ollama-structured-output-compat`;
+- current branch validation, packaging, security checks, clean-install checks, and live local-model runs.
+
+## Repository state
+
+- Repository: `https://github.com/SHOnnay/verified-repair-agent`
+- Baseline commit on `main`: `cafe402acc64cc0d518576eafb4f696aacfe3d2c`
+- Certification base commit: `a7d7a9ad8bd627b6eaeecd13da467d597281c9f7`
+- Fix branch: `fix/ollama-structured-output-compat`
 
 ## Workstation and runtime
 
-- macOS: 26.5.2 (build 25F84)
-- Architecture: arm64
+- macOS: `26.5.2` (`25F84`)
+- Architecture: `arm64`
 - Hardware: Apple M1
-- Supported Python from project config: 3.11 (`.python-version`, `requires-python >=3.11`)
-- Python used for certification: 3.11.4
-- uv: 0.11.29
-- Ollama client/server: 0.31.1
+- RAM: `17179869184` bytes (`16 GiB`)
+- Free disk on `/`: `255 GiB`
+- Supported Python from project config: `>=3.11`
+- Python used for validation: `3.11.4`
+- uv: `0.11.29`
+- Ollama: `0.31.1`
 - Default configured provider: `ollama`
 - Default configured model: `qwen3.5:9b`
-- Default configured Ollama endpoint: `http://127.0.0.1:11434`
+- Default configured endpoint: `http://127.0.0.1:11434`
 
 ## Research findings recorded before modification
 
 ### Python packaging
 
-Official PyPA guidance confirms the current `pyproject.toml` layout is correct for modern packaging:
+Official PyPA guidance confirms the current `pyproject.toml` approach is correct:
+
 - `[build-system]` is required;
 - `[project]` is the preferred metadata surface;
-- `[project.scripts]` is the right place for the CLI entrypoint;
+- `[project.scripts]` is the correct CLI entrypoint surface;
 - `requires-python` should declare the supported floor.
 
 Source: <https://packaging.python.org/en/latest/guides/writing-pyproject-toml/>
@@ -32,91 +46,165 @@ Source: <https://packaging.python.org/en/latest/guides/writing-pyproject-toml/>
 ### uv
 
 Official uv documentation confirms:
-- `uv.lock` is the uv lockfile and should be committed;
-- `uv sync --locked` is the correct CI install mode once the lock exists;
-- uv manages the project virtual environment directly.
+
+- `uv.lock` belongs beside `pyproject.toml`;
+- `uv.lock` should be committed;
+- `uv sync --locked` is the correct reproducible install path once a lock exists;
+- `.venv` is uv-managed project state and should not be committed.
 
 Sources:
+
 - <https://docs.astral.sh/uv/>
-- <https://docs.astral.sh/uv/concepts/projects/layout/#the-lockfile>
+- <https://docs.astral.sh/uv/concepts/projects/layout/>
 
 ### Ruff
 
-Official Ruff documentation confirms pyproject-based formatter and linter configuration is expected, and that formatter/linter workflows can be enforced from CI.
+Official Ruff documentation confirms formatter and linter configuration belongs in project config and can be enforced directly in CI.
 
 Source: <https://docs.astral.sh/ruff/>
 
 ### mypy
 
 Official mypy documentation confirms:
-- pyproject configuration is supported;
-- `strict = true` is a supported consolidated mode;
-- config precedence is explicit and non-merging.
+
+- `pyproject.toml` configuration is supported;
+- `strict = true` is a supported aggregate mode;
+- configuration precedence is explicit and non-merging.
 
 Sources:
+
 - <https://mypy.readthedocs.io/en/stable/>
 - <https://mypy.readthedocs.io/en/stable/config_file.html>
 
 ### Bandit
 
 Official Bandit documentation confirms:
-- `[tool.bandit]` in `pyproject.toml` is supported;
+
+- `pyproject.toml` configuration is supported;
 - TOML config must be passed explicitly with `-c pyproject.toml`;
-- `bandit[toml]` is the right install mode for TOML-backed configs.
+- `bandit[toml]` is the correct install mode for TOML-backed config.
 
 Sources:
+
 - <https://bandit.readthedocs.io/en/latest/config.html>
 - <https://bandit.readthedocs.io/en/latest/start.html>
 
 ### Ollama API, structured output, and tool calling
 
 Official Ollama documentation confirms:
-- the local API lives at `http://localhost:11434/api` by default;
-- structured outputs use a JSON-schema `format` contract;
-- local validation against a schema is recommended;
-- tool calling is exposed through chat-style APIs;
-- the API is backward-compatible but not rigidly versioned.
+
+- `/api/chat` is the structured generation endpoint used here;
+- `format: "json"` requests JSON mode;
+- passing a JSON schema in `format` is the supported structured-output path;
+- Ollama recommends also repeating the schema in the prompt for better adherence;
+- tool calling is a separate capability and produces vendor-style `tool_calls` structures.
 
 Sources:
+
 - <https://docs.ollama.com/api>
 - <https://docs.ollama.com/capabilities/structured-outputs>
 - <https://docs.ollama.com/capabilities/tool-calling>
-- <https://github.com/ollama/ollama-python>
 
 ### Configured default local model
 
 Official Ollama library metadata for `qwen3.5:9b` indicates:
-- download size: about 6.6 GB;
-- advertised context window: 256K;
-- model metadata context length: 262,144 tokens;
-- quantization: `Q4_K_M`.
 
-Official Ollama docs also note that practical default context depends on available memory/VRAM, so full 256K should not be assumed on lower-memory machines.
-
-Source: official Ollama library and capabilities docs reviewed during certification.
+- download size is about `6.6 GB`;
+- advertised context window is `256K`;
+- model metadata context length is `262144` tokens;
+- practical usable context still depends on local memory/VRAM.
 
 ### GitHub Actions
 
 Official GitHub Actions documentation confirms:
+
 - workflow files belong under `.github/workflows`;
-- `permissions` should be minimized explicitly;
-- `concurrency` is valid at workflow level;
-- reusable workflow syntax and token-permission behavior are documented and stable.
+- workflow syntax is YAML-based and stable;
+- filters, permissions, and concurrency should be defined explicitly.
 
 Sources:
+
 - <https://docs.github.com/en/actions>
 - <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax>
 
-## Import, baseline, and branch workflow completed
+## Root cause of the live runtime failure
 
-- ZIP structure inspected before extraction;
-- archive root verified to contain project files directly, with no extra nested folder;
-- contents extracted into repository root;
-- credentials/caches/generated artifacts scan performed before baseline commit;
-- baseline commit created on `main` and pushed;
-- certification branch created: `certify/milestone-1-local-model`.
+Ollama `0.31.1` accepted small native schemas but rejected VeriRepo's exact native action and grounded-response schemas when the generated grammar contained large repetition counts.
 
-## Dependency versions used during certification
+Direct reproducer work confirmed:
+
+- a trivial flat schema succeeded;
+- the current `ModelAgentDecision` schema failed;
+- the current `ModelGroundedResponse` schema failed;
+- the failure threshold tracks large `maxLength` values such as `2000+`.
+
+The decisive server-log evidence was:
+
+```text
+parse: error parsing grammar: number of repetitions exceeds sane defaults, please reduce the number of repetitions
+answer-text ::= "\"" char{1,16000} "\""
+failed to parse grammar
+srv    send_error: task id = 13, error: Failed to initialize samplers: failed to parse grammar
+```
+
+This explains why small native probes worked while the real exact schemas failed.
+
+## Compatibility strategy implemented
+
+The Ollama backend now uses two safe structured-response modes:
+
+1. **Native schema mode**
+   - run a small native-schema probe;
+   - run the exact-schema probe for the requested response model;
+   - use native schema mode only if the exact probe succeeds.
+
+2. **Validated JSON fallback mode**
+   - request `format: "json"`;
+   - repeat the response contract in the prompt;
+   - parse exactly one JSON object;
+   - reject trailing non-JSON content;
+   - validate locally with the existing Pydantic model;
+   - allow at most one repair attempt;
+   - never execute an invalid action.
+
+`verirepo doctor` now reports:
+
+- native schema supported or rejected;
+- validated JSON fallback supported or rejected;
+- selected runtime mode;
+- probe details for both paths.
+
+## Implementation changes
+
+### Runtime behavior
+
+- added runtime-mode negotiation to the Ollama backend;
+- added exact native-schema probes for action and grounded-response contracts;
+- added validated JSON fallback generation with exact-one-object parsing;
+- added one bounded repair attempt for malformed or schema-invalid fallback output;
+- strengthened prompt guards against `tool_calls`, wrapper objects, and prompt-state echoing;
+- improved error flattening for nested Ollama error payloads;
+- stopped gating actual fallback generation on a synthetic fallback probe inside normal request flow.
+
+### Diagnostics
+
+- extended `ProviderHealth` to expose native/fallback support and selected runtime mode;
+- updated `verirepo doctor` to print those fields;
+- made readiness mean a real structured-output round trip, not only reachability.
+
+### Tests
+
+Added or updated regression coverage for:
+
+- native schema success;
+- native grammar failure followed by safe fallback;
+- malformed JSON rejection;
+- schema-invalid action rejection;
+- trailing-content rejection;
+- oversized response rejection;
+- doctor reporting selected runtime mode.
+
+## Dependency versions used for current validation
 
 - `verirepo==0.3.0.dev0`
 - `pydantic==2.13.4`
@@ -129,225 +217,216 @@ Sources:
 - `bandit==1.9.4`
 - `build==1.5.0`
 
-## Implementation and certification fixes applied
-
-### Packaging and CI
-
-- generated and retained `uv.lock`;
-- updated CI to use uv `0.11.29`;
-- updated CI dependency install step to `uv sync --locked --all-groups`.
-
-### Lint and typing hardening
-
-- excluded intentionally malformed fixture repositories from Ruff formatting/linting;
-- added package markers for `tests/`, `tests/unit/`, `tests/integration/`, and `scripts/` to avoid implicit-namespace issues;
-- fixed strict typing issues in subprocess handling and Ollama error decoding;
-- resolved Ruff violations without weakening source safety rules.
-
-### Runtime and security correctness
-
-- replaced production `assert`-based control flow in agent execution with explicit validation helpers;
-- preserved bounded, explicit subprocess execution while satisfying Bandit and mypy;
-- kept loopback-only Ollama defaults and explicit remote opt-in;
-- preserved structured-output rejection behavior for malformed and schema-invalid model responses.
-
-### Tests and fixtures
-
-- updated tests to use explicit keyword construction where required by lint rules;
-- preserved malformed fixture coverage while keeping formatter/linter compatibility.
-
-## Validation commands executed
+## Validation commands performed
 
 ```text
+sw_vers
+sysctl -n hw.memsize
+df -h /
 python3 --version
 uv --version
-uv lock
-uv sync --all-groups
+ollama --version
+ollama list
 uv run pytest --cov=verirepo --cov-report=term-missing --cov-branch
 uv run ruff format --check .
 uv run ruff check .
 uv run mypy src
 uv run bandit -r src/verirepo -c pyproject.toml
 uv run python -m build
-python3 -m venv /tmp/verified-repair-agent-wheel-venv
-/tmp/verified-repair-agent-wheel-venv/bin/pip install --upgrade pip
-/tmp/verified-repair-agent-wheel-venv/bin/pip install dist/verirepo-0.3.0.dev0-py3-none-any.whl
-/tmp/verified-repair-agent-wheel-venv/bin/verirepo --help
-/tmp/verified-repair-agent-wheel-venv/bin/verirepo doctor
-VERIREPO_OLLAMA_MODEL=qwen2.5:3b /tmp/verified-repair-agent-wheel-venv/bin/verirepo doctor
-ollama --version
-ollama list
-ollama show qwen3.5:9b
-VERIREPO_OLLAMA_MODEL=qwen2.5:3b /tmp/verified-repair-agent-wheel-venv/bin/verirepo investigate https://github.com/pallets/itsdangerous "Where is the signer implementation and what file should a maintainer read first?"
-VERIREPO_OLLAMA_MODEL=phi3.5:3.8b /tmp/verified-repair-agent-wheel-venv/bin/verirepo investigate https://github.com/pallets/itsdangerous "Where is the signer implementation and what file should a maintainer read first?"
-VERIREPO_OLLAMA_MODEL=qwen2.5:3b /tmp/verified-repair-agent-wheel-venv/bin/verirepo analyze https://github.com/pallets/itsdangerous
+python3 -m venv /tmp/verified-repair-agent-fix-wheel-venv
+/tmp/verified-repair-agent-fix-wheel-venv/bin/pip install --upgrade pip
+/tmp/verified-repair-agent-fix-wheel-venv/bin/pip install dist/verirepo-0.3.0.dev0-py3-none-any.whl
+/tmp/verified-repair-agent-fix-wheel-venv/bin/verirepo --help
+/tmp/verified-repair-agent-fix-wheel-venv/bin/verirepo doctor
+VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=qwen2.5:3b /tmp/verified-repair-agent-fix-wheel-venv/bin/verirepo doctor
+VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=qwen2.5:3b /tmp/verified-repair-agent-fix-wheel-venv/bin/verirepo analyze https://github.com/pallets/itsdangerous
+VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=qwen2.5:3b /tmp/verified-repair-agent-fix-wheel-venv/bin/verirepo investigate https://github.com/pallets/itsdangerous "Where is the signer implementation and what file should a maintainer read first?"
+VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=phi3.5:3.8b uv run verirepo doctor
+VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=phi3.5:3.8b uv run verirepo analyze https://github.com/pallets/itsdangerous
+/tmp/verified-repair-agent-fix-wheel-venv/bin/python - <<PY
+from verirepo.providers.ollama import validate_ollama_base_url
+...
+PY
 ```
 
 ## Validation results
 
-### Dependency lockfile
-
-- `uv.lock` generated successfully.
-
 ### Tests and coverage
 
-- full automated suite passed: `135 passed`;
-- combined coverage: `82.86%`;
-- configured coverage floor (`80%`) passed.
+- `uv run pytest --cov=verirepo --cov-report=term-missing --cov-branch`: passed
+- total tests: `139 passed`
+- combined line/branch coverage: `81.83%`
+- configured coverage floor (`80%`) passed
 
 ### Ruff
 
-- `uv run ruff format --check .`: passed;
-- `uv run ruff check .`: passed.
+- `uv run ruff format --check .`: passed
+- `uv run ruff check .`: passed
 
 ### mypy
 
-- `uv run mypy src`: passed with no issues in 42 source files.
+- `uv run mypy src`: passed with no issues in 42 source files
 
 ### Bandit
 
-- `uv run bandit -r src/verirepo -c pyproject.toml`: passed with no issues identified.
+- `uv run bandit -r src/verirepo -c pyproject.toml`: passed with no issues identified
 
 ### Build
 
-- wheel build: passed;
-- source distribution build: passed.
+- source distribution build: passed
+- wheel build: passed
 
 ### Clean wheel install
 
-- second clean virtual environment created successfully;
-- built wheel installed successfully;
-- installed CLI started successfully via `verirepo --help`.
+- second clean virtual environment created successfully
+- built wheel installed successfully
+- installed CLI started successfully via `verirepo --help`
 
-### Provider diagnostics
+## Live provider diagnostics
 
-Default doctor result in the clean wheel environment:
-- provider selection worked with no Gemini key required;
-- failure was due to missing default local model, not hosted-provider credentials;
-- result: `Error: Ollama request failed: model 'qwen3.5:9b' not found`.
+### Default configured model
 
-Override doctor result using an already-installed local model:
-- provider: `ollama`
-- model: `qwen2.5:3b`
-- ready: `yes`
-- endpoint: `http://127.0.0.1:11434`
-- provider version: `0.31.1`
-- parameter size: `3.1B`
-- quantization: `Q4_K_M`
-- model context: `32768`
+Default local mode still requires no hosted key. The installed CLI failed only because the default local model is absent:
 
-## Ollama status and model findings
+```text
+Error: Ollama request failed: model 'qwen3.5:9b' not found
+```
 
-- Ollama is installed and running locally;
-- installed local models discovered during certification:
-  - `phi3.5:3.8b`
-  - `qwen2.5:3b`
-  - `llama3.2:1b`
-- configured default model `qwen3.5:9b` is not installed;
-- no large model download was started automatically.
+That confirms default local mode does **not** require a Gemini key or any other hosted-provider key.
+
+### `qwen2.5:3b` doctor output
+
+```text
+Provider: ollama
+Model: qwen2.5:3b
+Ready: yes
+Detail: Structured round-trip probe succeeded.
+Endpoint: http://127.0.0.1:11434
+Provider version: 0.31.1
+Parameter size: 3.1B
+Quantization: Q4_K_M
+Model context: 32768
+Native schema supported: yes
+Validated JSON fallback supported: yes
+Selected runtime mode: validated_json_fallback
+```
+
+### `phi3.5:3.8b` doctor output
+
+```text
+Provider: ollama
+Model: phi3.5:3.8b
+Ready: yes
+Detail: Structured round-trip probe succeeded.
+Endpoint: http://127.0.0.1:11434
+Provider version: 0.31.1
+Parameter size: 3.8B
+Quantization: Q4_0
+Model context: 131072
+Native schema supported: yes
+Validated JSON fallback supported: yes
+Selected runtime mode: validated_json_fallback
+```
 
 ## Live local-model results
 
-### Default workflow readiness
+### Installed local models discovered
 
-The project defaults to local Ollama and does not require a Gemini key when `model_provider=ollama`. This was confirmed by running the installed CLI without a Gemini API key; the diagnostic failed on missing local model availability, not on hosted-provider credentials.
+- `phi3.5:3.8b` (`2.2 GB`)
+- `qwen2.5:3b` (`1.9 GB`)
+- `llama3.2:1b` (`1.3 GB`)
 
-### Real local-model repository run
+### `analyze` live result
 
-A real run was executed against the public Python repository `https://github.com/pallets/itsdangerous`.
-
-Observed behavior with installed fallback local models:
-- `qwen2.5:3b`: clone/scan succeeded; model request failed with Ollama `400` grammar initialization error;
-- `phi3.5:3.8b`: clone/scan succeeded; model request failed with the same Ollama `400` grammar initialization error;
-- `analyze` with `qwen2.5:3b` failed the same way, so the blocker is at the structured-output generation boundary rather than repository cloning or scanning.
-
-Observed error:
+Real command:
 
 ```text
-Ollama request failed: {"error":{"code":400,"message":"Failed to initialize samplers: failed to parse grammar","type":"invalid_request_error"}}
+VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=qwen2.5:3b verirepo analyze https://github.com/pallets/itsdangerous
 ```
+
+Observed outcome:
+
+- clone and scan completed successfully;
+- structured generation completed in validated JSON fallback mode;
+- final citation passed deterministic validation;
+- answer summary: `The signer implementation is in src/itsdangerous/signer.py.`;
+- validated evidence window: `src/itsdangerous/signer.py:21-30`.
+
+This proves the live structured protocol now completes on an installed free local model.
+
+### `investigate` live result
+
+Real command:
+
+```text
+VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=qwen2.5:3b verirepo investigate https://github.com/pallets/itsdangerous "Where is the signer implementation and what file should a maintainer read first?"
+```
+
+Observed outcome:
+
+- command completed and returned an auditable tool trace;
+- step 1 selected `find_symbol` with `query=Signer`;
+- step 1 returned 5 bounded evidence chunks including `src/itsdangerous/signer.py` ranges;
+- repeated identical successful calls were blocked deterministically;
+- final report stopped safely at `step_budget_exhausted` instead of fabricating an answer.
+
+This satisfies the bounded agent-loop requirement while preserving safety.
+
+### Additional model result
+
+`phi3.5:3.8b` also passed `doctor` in validated JSON fallback mode and completed the live `analyze` command successfully.
 
 ## Security and compatibility confirmations
 
-The following protections were exercised by the passing automated suite during certification:
+The current branch confirms all of the following:
 
 - malformed or schema-invalid model output is rejected safely;
+- invalid model actions do not reach a tool executor;
+- trailing non-JSON content is rejected;
 - remote Ollama endpoints are rejected unless explicitly enabled;
-- invalid boolean/provider configuration is rejected;
-- API keys and sensitive values are redacted from provider/logging paths;
-- temporary workspace paths are redacted from clone failures;
-- repository-relative path enforcement and post-scan symlink protections remain intact.
+- default local mode requires no Gemini or hosted-provider key;
+- sensitive configuration values remain redacted in provider/logging paths;
+- loopback-only Ollama remains the default boundary.
 
-Representative test evidence includes:
-- `tests/unit/test_ollama_provider.py`
-- `tests/unit/test_config_and_logging.py`
-- `tests/unit/test_agent_gemini.py`
-- `tests/unit/test_gemini.py`
-- `tests/unit/test_clone_helpers.py`
+Evidence sources include:
 
-## Changed files
+- full passing suite, especially `tests/unit/test_ollama_provider.py`;
+- `tests/unit/test_config_and_logging.py`;
+- direct wheel-env remote-endpoint rejection check;
+- live `doctor`, `analyze`, and `investigate` runs.
 
-- `.github/workflows/ci.yml`
+## Changed files on this fix branch
+
+- `README.md`
+- `SECURITY.md`
 - `docs/IMPLEMENTATION_REPORT_MILESTONE_1.md`
-- `pyproject.toml`
-- `scripts/__init__.py`
-- `src/verirepo/agent/backend.py`
-- `src/verirepo/agent/gemini.py`
-- `src/verirepo/agent/prompts.py`
-- `src/verirepo/agent/schemas.py`
-- `src/verirepo/agent/service.py`
-- `src/verirepo/application/service.py`
+- `docs/MILESTONE_1_LOCAL_MODEL_LAYER.md`
+- `docs/MODEL_COMPATIBILITY.md`
 - `src/verirepo/cli.py`
-- `src/verirepo/config.py`
-- `src/verirepo/index/repository_index.py`
-- `src/verirepo/logging_setup.py`
-- `src/verirepo/providers/factory.py`
-- `src/verirepo/providers/gemini.py`
+- `src/verirepo/providers/base.py`
 - `src/verirepo/providers/ollama.py`
-- `src/verirepo/reasoning/backend.py`
-- `src/verirepo/reasoning/citations.py`
-- `src/verirepo/reasoning/gemini.py`
-- `src/verirepo/reasoning/prompts.py`
-- `src/verirepo/reasoning/schemas.py`
-- `src/verirepo/reasoning/service.py`
-- `src/verirepo/reporting/markdown.py`
-- `src/verirepo/repository/clone.py`
-- `src/verirepo/repository/entrypoints.py`
-- `src/verirepo/repository/frameworks.py`
-- `src/verirepo/repository/manifests.py`
-- `src/verirepo/repository/scan.py`
-- `src/verirepo/repository/source.py`
-- `src/verirepo/repository/symbols.py`
-- `src/verirepo/repository/url.py`
-- `src/verirepo/repository/walker.py`
-- `tests/__init__.py`
-- `tests/integration/__init__.py`
-- `tests/unit/__init__.py`
-- `tests/unit/test_agent.py`
-- `tests/unit/test_application.py`
-- `tests/unit/test_citations_and_schemas.py`
-- `tests/unit/test_cli_reports.py`
-- `tests/unit/test_clone_helpers.py`
-- `tests/unit/test_config_and_logging.py`
-- `tests/unit/test_frameworks.py`
-- `tests/unit/test_index.py`
-- `tests/unit/test_manifests.py`
+- `tests/unit/test_cli.py`
 - `tests/unit/test_ollama_provider.py`
-- `tests/unit/test_prompts_and_reasoning.py`
-- `tests/unit/test_reporting.py`
-- `tests/unit/test_source_and_models.py`
-- `tests/unit/test_walker.py`
-- `uv.lock`
 
-## Remaining limitations and blockers
+## Remaining limitations
 
-1. The configured default model `qwen3.5:9b` is missing locally.
-2. Pulling that model is a large download (about 6.6 GB) and was not started automatically.
-3. The smaller installed fallback models currently available on this machine fail Ollama structured-output grammar initialization for this project’s schema-constrained requests.
-4. Because of that model/runtime incompatibility, the milestone is fully code-certified and toolchain-certified, but not yet green for a successful live structured-output generation on the configured default model.
+1. The configured default model `qwen3.5:9b` is still not installed locally.
+2. Pulling that model is a large download (about `6.6 GB`) and was not started automatically.
+3. Installed smaller free models currently require `validated_json_fallback` rather than exact native-schema mode for VeriRepo's full contracts.
+4. Live answer quality is still limited: the successful `analyze` result is narrower than an ideal architecture report.
+5. The current `investigate` run remains safe and auditable but does not yet finish with a grounded answer on the demo repository.
+6. `llama3.2:1b` remains untested for milestone acceptance.
 
-## Certification conclusion
+## Conclusion
 
-Milestone 1 source import, packaging, CI lockfile adoption, static validation, security scanning, build, clean installation, and local Ollama diagnostics were completed successfully.
+The live-runtime blocker was not a generic Ollama outage. It was a reproducible native-schema grammar incompatibility in Ollama `0.31.1` triggered by VeriRepo's large exact schema constraints.
 
-The only remaining live-runtime blocker is local model availability/compatibility for successful structured-output generation with the configured default model.
+That blocker is now mitigated safely.
+
+Current branch status is:
+
+- full automated certification suite: green;
+- build and clean install: green;
+- doctor on installed free local models: green;
+- live `analyze` on an installed free local model: green;
+- live bounded `investigate` loop on an installed free local model: green for safety/trace, still limited in answer quality.

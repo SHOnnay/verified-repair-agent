@@ -38,7 +38,9 @@ Generation requests use:
 
 - `/api/chat`;
 - non-streaming mode for strict structured responses;
-- the response model's JSON Schema in `format`;
+- a small native-schema probe before exact-schema use;
+- the response model's JSON Schema in `format` only when the exact schema probe succeeds;
+- validated JSON fallback mode with `format: "json"` plus local Pydantic validation when Ollama rejects the exact grammar;
 - temperature `0`;
 - bounded output tokens;
 - bounded HTTP response bytes;
@@ -47,9 +49,12 @@ Generation requests use:
 `verirepo doctor` uses:
 
 - `GET /api/version`;
-- `POST /api/show` with the configured model.
+- `POST /api/show` with the configured model;
+- a small native-schema probe;
+- exact-schema probes for the action and grounded-response contracts;
+- validated JSON fallback probes for the same contracts.
 
-It reports provider version, model size, quantization, and context length when available.
+It reports provider version, model size, quantization, context length, native-schema support, fallback support, and the selected runtime mode when available.
 
 ## Security analysis
 
@@ -68,8 +73,11 @@ It reports provider version, model size, quantization, and context length when a
 - bodies are read with a hard size cap;
 - malformed JSON is rejected;
 - non-object responses are rejected;
+- trailing non-JSON content is rejected;
 - missing model content is rejected;
 - content must validate against the requested Pydantic schema;
+- fallback mode permits at most one repair attempt;
+- invalid model actions never reach the tool executor;
 - provider errors are converted to stable user-facing failures.
 
 ### Remaining risk
@@ -88,25 +96,26 @@ The prior Gemini-specific `GeminiReasoner` and `GeminiAgentDriver` names remain 
 - Ollama URL security cases added;
 - local/remote endpoint policy tested;
 - structured request schema tested;
-- invalid model output rejection tested;
+- native-schema success and fallback mode tested;
+- malformed JSON, schema-invalid action, and oversized response rejection tested;
 - provider health metadata tested;
 - default provider and model configuration tested;
 - CLI help includes `doctor`;
-- total: 132 tests passed;
-- combined line/branch coverage: 83.24%.
+- total: 139 tests passed;
+- combined line/branch coverage: 81.83%.
 
-## Checks not completed in this environment
+## Completed checks in this environment
 
-The environment had no package-registry or GitHub download access, so these release checks remain pending:
+The following release gates were completed successfully:
 
 - `uv lock` and locked sync;
-- Ruff;
+- Ruff format and Ruff lint;
 - strict mypy;
 - Bandit;
 - wheel and source-distribution build;
 - clean wheel installation;
-- live Ollama run with the selected model;
-- live optional Gemini run.
+- live Ollama `doctor` with validated JSON fallback on installed free local models;
+- live `analyze` and bounded `investigate` runs against `https://github.com/pallets/itsdangerous`.
 
 ## Next milestone
 

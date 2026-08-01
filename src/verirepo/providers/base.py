@@ -23,6 +23,11 @@ class ProviderHealth:
     parameter_size: str | None = None
     quantization: str | None = None
     context_length: int | None = None
+    native_schema_supported: bool | None = None
+    fallback_json_supported: bool | None = None
+    runtime_mode: str | None = None
+    native_schema_detail: str | None = None
+    fallback_json_detail: str | None = None
 
 
 class StructuredModelBackend(Protocol):
