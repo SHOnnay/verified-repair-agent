@@ -9,33 +9,30 @@ VeriRepo's Ollama backend uses two safe modes:
 
 `verirepo doctor` probes both modes and reports the selected runtime mode.
 
-## Root compatibility finding
+## Root compatibility findings
 
-On Ollama `0.31.1`, the exact native schemas used by VeriRepo can fail grammar initialization because the generated grammar includes large repetition counts such as:
+On Ollama `0.31.1`, exact native schemas remain inconsistent across response shapes and prompt sizes:
 
-- `answer_text` with `maxLength=16000`
-- `refusal_reason` with `maxLength=2000`
-- `query` with `maxLength=4000`
+- larger schemas can still fail grammar initialization outright;
+- some native-schema planning probes pass, then fail on real planning prompts;
+- smaller models frequently echo prompt wrapper keys or omit required fields unless the backend normalizes a few safe aliases.
 
-Observed Ollama server log excerpt:
+The backend now adds three deterministic compatibility shims before validation:
 
-```text
-parse: error parsing grammar: number of repetitions exceeds sane defaults, please reduce the number of repetitions
-answer-text ::= "\"" char{1,16000} "\""
-failed to parse grammar
-srv    send_error: task id = 13, error: Failed to initialize samplers: failed to parse grammar
-```
+- expand a top-level `arguments` object into allowed action fields;
+- map `reason` to `action_reason` when that alias is the only missing field;
+- drop known prompt-echo wrapper keys such as `response`, `result`, and `tool_output` before strict schema validation.
 
-Because of that, the backend now probes native support and falls back automatically when the exact schema is incompatible with Ollama's grammar parser.
+Planning actions now prefer validated JSON fallback mode by default because it was more stable than native schema mode in live certification.
 
 ## Tested local models on this workstation
 
-| Model | Installed | `doctor` | Selected mode | `analyze` on `pallets/itsdangerous` | `investigate` on `pallets/itsdangerous` | Notes |
-|---|---|---|---|---|---|---|
-| `qwen3.5:9b` | No | Fails | n/a | not run | not run | Default configured model. Not auto-downloaded. Official download is about 6.6 GB. |
-| `qwen2.5:3b` | Yes | Ready | `validated_json_fallback` | Succeeds | Completes bounded loop; stops at `step_budget_exhausted` | Free local profile validated end-to-end without any hosted API key. |
-| `phi3.5:3.8b` | Yes | Ready | `validated_json_fallback` | Succeeds | not certified | Free local profile validated for doctor and analyze. |
-| `llama3.2:1b` | Yes | not tested | unknown | not run | not run | Installed but not part of milestone validation. |
+| Model | Installed | `doctor` | Selected mode | Live `plan` result on `pallets/itsdangerous` | Notes |
+|---|---|---|---|---|---|
+| `qwen3.5:9b` | Yes | Ready | `mixed` | `provider_failure` on tested planning prompts | Default configured model. Installed locally during certification. Doctor passed, but live planning still returned malformed or schema-invalid outputs. |
+| `qwen2.5:3b` | Yes | Ready | `validated_json_fallback` | `insufficient_evidence` on tested planning prompts | Most reliable small free local profile on this workstation. Stayed bounded and auditable without any hosted API key. |
+| `phi3.5:3.8b` | Yes | Ready | `validated_json_fallback` | `insufficient_evidence` or `provider_failure` | Better than raw grammar failure, but still not good enough for a certified `plan_ready` result. |
+| `llama3.2:1b` | Yes | not tested | unknown | not run | Installed but not part of milestone certification. |
 
 ## Operational guidance
 
@@ -43,10 +40,15 @@ Because of that, the backend now probes native support and falls back automatica
 - Loopback-only Ollama remains the default security boundary.
 - Smaller free models may need a higher `VERIREPO_PROVIDER_TIMEOUT_MS` for longer prompts.
 - Passing `doctor` means the model completed a real structured-output round trip, not just that the server is reachable.
-- Fallback mode preserves safety: invalid actions, malformed JSON, trailing content, and schema-invalid outputs are still rejected.
+- Fallback mode preserves safety: invalid actions, malformed JSON, trailing content, schema-invalid outputs, and prompt-echo noise are still rejected unless they can be normalized deterministically without inventing content.
 
 ## Current limitations
 
-- The default configured model `qwen3.5:9b` is still not installed on this machine.
-- Smaller local models can complete the protocol, but answer quality remains limited.
-- The current `investigate` run on `qwen2.5:3b` stays bounded and auditable but does not yet finish with a grounded answer on the demo repository.
+- No installed local model has yet produced a certified live `plan_ready` output for the Milestone 2 repair-planning flow on this workstation.
+- `qwen3.5:9b` now installs and passes `doctor`, but live planning quality is still not sufficient.
+- `qwen2.5:3b` stays bounded and auditable, but repeatedly exhausts the planning budget on the tested public repository instead of producing a validated plan.
+- Passing `doctor` establishes protocol compatibility, not repair-plan quality.
+
+## Repair-planning schema
+
+Milestone 2 adds `ModelPlanningDecision`, which is more complex than the earlier investigation action schema. The Ollama backend now probes this exact schema as part of `doctor`, records the selected runtime mode in each repair-planning run, and prefers validated JSON fallback for planning so that malformed native-schema behavior does not silently bypass local validation. Live planning quality still must be certified separately against known issues and evidence.

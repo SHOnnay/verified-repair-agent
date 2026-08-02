@@ -5,6 +5,16 @@ the first public release is tagged.
 
 ## [Unreleased]
 
+## 0.4.0.dev0
+- added `verirepo plan` for analysis-only, evidence-backed repair planning;
+- added immutable issue, evidence, hypothesis, planned-change, verification, run, and trace contracts;
+- added bounded model-directed planning actions and honest terminal outcomes;
+- added deterministic evidence-ID resolution, excerpt hashing, planned-file validation, duplicate-ID checks, and mandatory reproduction/regression-test planning;
+- added Markdown and JSON repair-plan reports with commit identity and operational traces;
+- added bounded issue-file input, hard planning ceilings, and nonzero CLI exits for non-ready planning outcomes;
+- extended Ollama structured-output compatibility probes and fallback contracts to the planning schema;
+- documented the future isolated-execution threat model without enabling code execution.
+
 ### Added for the `0.2.0` agentic development build
 
 - public `investigate` CLI command;

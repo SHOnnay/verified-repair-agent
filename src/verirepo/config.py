@@ -27,6 +27,19 @@ def _positive_int_from_env(name: str, default: int) -> int:
     return value
 
 
+def _bounded_positive_int_from_env(
+    name: str,
+    default: int,
+    *,
+    maximum: int,
+) -> int:
+    value = _positive_int_from_env(name, default)
+    if value > maximum:
+        msg = f"{name} must not exceed {maximum:,}."
+        raise ConfigurationError(msg)
+    return value
+
+
 def _bool_from_env(name: str, *, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -67,6 +80,9 @@ class Settings:
     agent_max_context_chars: int = 60_000
     agent_max_tool_result_chars: int = 16_000
     agent_max_read_lines: int = 80
+    planning_max_steps: int = 10
+    planning_max_evidence: int = 8
+    planning_max_issue_chars: int = 12_000
     model_provider: str = "ollama"
     ollama_model: str = "qwen3.5:9b"
     ollama_base_url: str = "http://127.0.0.1:11434"
@@ -144,6 +160,15 @@ class Settings:
                 "VERIREPO_AGENT_MAX_TOOL_RESULT_CHARS", 16_000
             ),
             agent_max_read_lines=_positive_int_from_env("VERIREPO_AGENT_MAX_READ_LINES", 80),
+            planning_max_steps=_bounded_positive_int_from_env(
+                "VERIREPO_PLANNING_MAX_STEPS", 10, maximum=20
+            ),
+            planning_max_evidence=_bounded_positive_int_from_env(
+                "VERIREPO_PLANNING_MAX_EVIDENCE", 8, maximum=20
+            ),
+            planning_max_issue_chars=_bounded_positive_int_from_env(
+                "VERIREPO_PLANNING_MAX_ISSUE_CHARS", 12_000, maximum=50_000
+            ),
             model_provider=provider,
             ollama_model=ollama_model,
             ollama_base_url=_nonempty_env("VERIREPO_OLLAMA_BASE_URL", "http://127.0.0.1:11434"),

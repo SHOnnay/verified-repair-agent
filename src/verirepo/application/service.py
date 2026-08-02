@@ -12,11 +12,14 @@ from verirepo.index import build_repository_index
 from verirepo.providers import create_model_backend
 from verirepo.reasoning.backend import BackendReasoner
 from verirepo.reasoning.service import GroundedReasoningService, StructuredReasoner
+from verirepo.repair import BackendPlanningDriver, RepairPlanningAgent, normalize_issue
+from verirepo.repair.service import PlanningDecisionDriver
 from verirepo.reporting import (
     render_analysis_report,
     render_investigation_report,
     render_localization_report,
     render_question_report,
+    render_repair_plan_report,
 )
 from verirepo.repository.clone import clone_repository
 from verirepo.repository.scan import scan_cloned_repository
@@ -26,9 +29,11 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from verirepo.models import GroundedAnswer, RepoScan
+    from verirepo.repair.contracts import RepairPlanningResult
 
 ReasonerFactory = Callable[[Settings], StructuredReasoner]
 AgentDriverFactory = Callable[[Settings], AgentDecisionDriver]
+PlanningDriverFactory = Callable[[Settings], PlanningDecisionDriver]
 
 
 def _default_reasoner(settings: Settings) -> StructuredReasoner:
@@ -37,6 +42,10 @@ def _default_reasoner(settings: Settings) -> StructuredReasoner:
 
 def _default_agent_driver(settings: Settings) -> AgentDecisionDriver:
     return BackendAgentDriver(create_model_backend(settings))
+
+
+def _default_planning_driver(settings: Settings) -> PlanningDecisionDriver:
+    return BackendPlanningDriver(create_model_backend(settings))
 
 
 class VeriRepoApplication:
@@ -48,10 +57,12 @@ class VeriRepoApplication:
         *,
         reasoner_factory: ReasonerFactory = _default_reasoner,
         agent_driver_factory: AgentDriverFactory = _default_agent_driver,
+        planning_driver_factory: PlanningDriverFactory = _default_planning_driver,
     ) -> None:
         self._settings = settings
         self._reasoner_factory = reasoner_factory
         self._agent_driver_factory = agent_driver_factory
+        self._planning_driver_factory = planning_driver_factory
 
     def _reasoning_service(self) -> GroundedReasoningService:
         return GroundedReasoningService(self._reasoner_factory(self._settings))
@@ -160,6 +171,46 @@ class VeriRepoApplication:
             goal=goal,
             result=result,
             index_warnings=index_result.warnings,
+        )
+
+    def plan_result(
+        self,
+        repository_url: str,
+        issue_text: str,
+        *,
+        source: str = "cli",
+    ) -> RepairPlanningResult:
+        """Return an immutable repair-planning result without changing repository files."""
+
+        issue = normalize_issue(
+            issue_text,
+            max_chars=self._settings.planning_max_issue_chars,
+            source=source,
+        )
+        repository = validate_repository_url(repository_url)
+        with clone_repository(repository, self._settings) as cloned:
+            scan = self._scan(cloned.root, cloned.repository_url, cloned.commit_sha)
+            index_result = build_repository_index(
+                root=cloned.root,
+                scan=scan,
+                settings=self._settings,
+            )
+            planner = RepairPlanningAgent(
+                driver=self._planning_driver_factory(self._settings),
+                settings=self._settings,
+            )
+            return planner.run(
+                issue=issue,
+                scan=scan,
+                index=index_result.index,
+                warnings=index_result.warnings,
+            )
+
+    def plan(self, repository_url: str, issue_text: str, *, source: str = "cli") -> str:
+        """Render an evidence-backed repair plan without executing or modifying code."""
+
+        return render_repair_plan_report(
+            self.plan_result(repository_url, issue_text, source=source)
         )
 
     def _scan(self, root: Path, repository_url: str, commit_sha: str) -> RepoScan:

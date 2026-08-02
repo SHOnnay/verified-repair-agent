@@ -179,6 +179,50 @@ def test_ollama_backend_rejects_trailing_non_json_content_in_fallback_mode() -> 
     assert requester.calls[0][2]["format"] == "json"
 
 
+def test_ollama_backend_accepts_arguments_wrapper_in_fallback_mode() -> None:
+    requester = FakeRequester(
+        [
+            {
+                "message": {
+                    "content": (
+                        '{"action":"search_code","action_reason":"Need matches.",'
+                        '"arguments":{"query":"signer","limit":2}}'
+                    )
+                }
+            }
+        ]
+    )
+    backend = OllamaBackend(Settings(), requester=requester)
+    backend._schema_modes[ModelAgentDecision.__name__] = "validated_json_fallback"
+
+    result = backend.generate(
+        prompt="prompt",
+        system_instruction="system",
+        response_model=ModelAgentDecision,
+    )
+
+    assert result.action == "search_code"
+    assert result.query == "signer"
+    assert result.limit == 2
+
+
+def test_ollama_backend_accepts_reason_alias_in_fallback_mode() -> None:
+    requester = FakeRequester(
+        [{"message": {"content": '{"action":"inspect_structure","reason":"Need layout."}'}}]
+    )
+    backend = OllamaBackend(Settings(), requester=requester)
+    backend._schema_modes[ModelAgentDecision.__name__] = "validated_json_fallback"
+
+    result = backend.generate(
+        prompt="prompt",
+        system_instruction="system",
+        response_model=ModelAgentDecision,
+    )
+
+    assert result.action == "inspect_structure"
+    assert result.action_reason == "Need layout."
+
+
 def test_ollama_backend_propagates_oversized_response_rejection() -> None:
     requester = FakeRequester(
         [ProviderError("Ollama response exceeded the configured size limit.")]
@@ -218,6 +262,17 @@ def test_ollama_health_check_reports_selected_runtime_mode() -> None:
                     "content": (
                         '{"answer_text":"Probe complete.","grounded":false,'
                         '"refusal_reason":"probe"}'
+                    )
+                }
+            },
+            ProviderError(
+                "Ollama request failed: Failed to initialize samplers: failed to parse grammar"
+            ),
+            {
+                "message": {
+                    "content": (
+                        '{"action":"inspect_structure","action_reason":"Need repository layout.",'
+                        '"limit":1}'
                     )
                 }
             },

@@ -19,7 +19,7 @@ Issue
   → human approval
 ```
 
-> **Current status:** `v0.3.0.dev0`. The provider-neutral model boundary and local Ollama backend are implemented. Ollama is the default and requires no API key. The backend now negotiates between native-schema mode and a validated JSON fallback mode, and `verirepo doctor` performs a real structured round trip before reporting readiness. Gemini is optional. Repair execution, sandboxing, test reproduction, patching, and verification are not implemented yet.
+> **Current status:** `v0.4.0.dev0`. The repository-intelligence core, provider-neutral local-model layer, and analysis-only repair-planning agent are implemented. `verirepo plan` creates commit-pinned root-cause hypotheses, a minimal proposed change set, and a verification plan without executing or modifying repository code. Ollama is the default and requires no API key. Repair execution, sandboxing, test reproduction, patch application, and verified-fix claims are not implemented yet.
 
 ## What works now
 
@@ -34,7 +34,10 @@ Issue
 - local Ollama structured-output support by default;
 - native-schema probing with automatic validated JSON fallback for incompatible Ollama grammars;
 - optional Gemini backend behind the same application boundary;
-- a `doctor` command that checks the configured model service, model installation, and selected structured-output mode.
+- a `doctor` command that checks the configured model service, model installation, and selected structured-output mode;
+- analysis-only issue investigation with evidence-backed root-cause hypotheses;
+- immutable repair-run records, bounded planning states, and deterministic plan validation;
+- Markdown and JSON planning reports that never claim a repair was applied.
 
 ## Local-first quick start
 
@@ -92,9 +95,14 @@ verirepo localize https://github.com/owner/project \
 
 verirepo investigate https://github.com/owner/project \
   "Trace the order-creation flow and identify files relevant to negative quantities"
+
+verirepo plan https://github.com/owner/project \
+  --issue "Orders can be created with a negative quantity" \
+  --output repair-plan.md \
+  --json-output repair-run.json
 ```
 
-`investigate` is the agentic path. The model selects one action at a time from a restricted read-only tool set, observes the result, and chooses the next action until it finishes or the harness stops it.
+`investigate` is the general repository-investigation path. `plan` is the repair-oriented agentic path: it repeatedly chooses bounded read-only tools, gathers supporting and contradicting evidence, and either returns a validated analysis-only plan, requests human input, or stops honestly. Neither command executes repository code or changes files.
 
 ## Model architecture
 
@@ -155,6 +163,9 @@ Gemini is optional and is never required for normal local operation.
 | `VERIREPO_AGENT_MAX_CONTEXT_CHARS` | `60000` | Agent prompt-state budget |
 | `VERIREPO_AGENT_MAX_TOOL_RESULT_CHARS` | `16000` | Per-tool evidence budget |
 | `VERIREPO_AGENT_MAX_READ_LINES` | `80` | Exact file-read line limit |
+| `VERIREPO_PLANNING_MAX_STEPS` | `10` | Repair-planning action budget; hard ceiling 20 |
+| `VERIREPO_PLANNING_MAX_EVIDENCE` | `8` | Evidence-window budget; hard ceiling 20 |
+| `VERIREPO_PLANNING_MAX_ISSUE_CHARS` | `12000` | Issue-input limit; hard ceiling 50000 |
 
 Repository and process resource limits remain configurable in `.env.example` and `src/verirepo/config.py`.
 
@@ -176,13 +187,9 @@ Repository and process resource limits remain configurable in `.env.example` and
 
 ## Read-only agent tools
 
-- `inspect_structure`
-- `search_code`
-- `find_symbol`
-- `read_file`
-- `finish`
+General investigation uses `inspect_structure`, `search_code`, `find_symbol`, `read_file`, and `finish`. Repair planning adds `search_tests`, `finish_plan`, `request_human_input`, and `stop_insufficient_evidence`.
 
-The current agent cannot run shell commands, install dependencies, execute tests, change files, create commits, or publish pull requests.
+Every action is schema-validated, argument-checked, bounded, and recorded as an operational trace. The current agent cannot run shell commands, install dependencies, execute tests, change files, create commits, or publish pull requests.
 
 ## Development verification
 
@@ -198,11 +205,12 @@ python -m build
 Checks completed in the current environment:
 
 ```text
-139 tests passed
-81.83% combined line/branch coverage
+171 tests passed
+81.74% combined line/branch coverage
 Ruff format, Ruff lint, mypy, Bandit, build, and clean wheel install passed
-Installed CLI local-provider failure path returned the documented provider exit code
-Installed CLI local-model doctor passed with qwen2.5:3b in validated_json_fallback mode
+Installed CLI help and version commands passed
+Installed CLI doctor passed with qwen3.5:9b and reported mixed native/fallback support
+Live repair-planning safety paths stayed bounded, but no installed local model produced a certified plan_ready result yet
 ```
 
 ## Repository layout
@@ -215,26 +223,30 @@ src/verirepo/
 ├── repository/         # safe clone and deterministic static analysis
 ├── index/              # bounded evidence retrieval and exact file reads
 ├── application/        # stateless public workflows
-├── reporting/          # Markdown reports and operational traces
+├── repair/             # analysis-only repair-planning state machine
+├── reporting/          # Markdown/JSON reports and operational traces
 ├── cli.py
 ├── config.py
 └── errors.py
 ```
 
-## Next milestone
+## Current repair-planning milestone
 
-The next implementation milestone is **analysis-only repair planning**:
+`verirepo plan` now performs analysis-only repair planning:
 
-1. move repository intelligence behind the future repair-agent boundary;
-2. define repair-run states and immutable run records;
-3. add issue intake and model-directed investigation using the local provider;
-4. produce a root-cause hypothesis and minimal repair plan without changing files;
-5. design and threat-model the isolated execution sandbox;
-6. only then add reproduction, test generation, patching, rollback, and verification.
+1. normalizes bounded issue input;
+2. scans and pins the repository to one commit;
+3. lets the configured model choose registered read-only tools;
+4. validates every evidence ID, file path, line range, and proposed file;
+5. requires a future reproduction or regression-test step before accepting a plan;
+6. produces `plan_ready`, `needs_human_input`, `insufficient_evidence`, or provider-failure outcomes;
+7. writes a human-readable Markdown report and optional machine-readable JSON record.
+
+The next milestone is the isolated execution and reproduction layer. It will not begin until the sandbox threat model is certified on supported runtimes.
 
 See:
-
-- [`docs/MILESTONE_1_LOCAL_MODEL_LAYER.md`](docs/MILESTONE_1_LOCAL_MODEL_LAYER.md)
+- [`docs/MILESTONE_2_REPAIR_PLANNING.md`](docs/MILESTONE_2_REPAIR_PLANNING.md)
+- [`docs/EXECUTION_SANDBOX_THREAT_MODEL.md`](docs/EXECUTION_SANDBOX_THREAT_MODEL.md)
 - [`docs/PROJECT_PIVOT_LOCAL_FIRST_VERIFIED_REPAIR_AGENT.md`](docs/PROJECT_PIVOT_LOCAL_FIRST_VERIFIED_REPAIR_AGENT.md)
 - [`SECURITY.md`](SECURITY.md)
 - [`docs/MODEL_COMPATIBILITY.md`](docs/MODEL_COMPATIBILITY.md)

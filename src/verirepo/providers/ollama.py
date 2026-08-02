@@ -16,6 +16,7 @@ from verirepo.agent.schemas import ModelAgentDecision
 from verirepo.errors import ConfigurationError, ProviderError
 from verirepo.providers.base import ProviderHealth
 from verirepo.reasoning.schemas import ModelGroundedResponse
+from verirepo.repair.schemas import ModelPlanningDecision
 
 if TYPE_CHECKING:
     from verirepo.config import Settings
@@ -54,6 +55,13 @@ _FINAL_PROBE_SYSTEM = "Return exactly one JSON object that satisfies the respons
 _FINAL_PROBE_PROMPT = (
     "Return a valid grounded-response object with answer_text='Probe complete.', grounded=false, "
     "and refusal_reason='probe'."
+)
+_PLANNING_PROBE_SYSTEM = (
+    "Return exactly one JSON object. Choose the smallest valid repair-planning action."
+)
+_PLANNING_PROBE_PROMPT = (
+    "Return a valid ModelPlanningDecision object that selects inspect_structure with a short "
+    "action_reason and limit=1. Do not include any other field."
 )
 _REPAIRABLE_MARKERS = (
     "invalid structured output",
@@ -263,13 +271,43 @@ def _response_contract_text(response_model: type[BaseModel]) -> str:
             "be a non-empty string.\n"
             "Example grounded true: "
             '{"answer_text":"The signer implementation is in src/itsdangerous/signer.py.",'
-            '"citations":[{"file_path":"src/itsdangerous/signer.py","line_start":21,"line_end":30}],'
+            '"citations":[{"file_path":"src/itsdangerous/signer.py","line_start":21,'
+            '"line_end":30}],'
             '"grounded":true,"refusal_reason":null}\n'
             "Example grounded false: "
             '{"answer_text":"I cannot answer from the supplied evidence.",'
             '"citations":[],"grounded":false,"refusal_reason":"Insufficient evidence."}\n'
             "Never use a response key to hold citations.\n"
             "Do not include evidence summaries or extra keys."
+        )
+    if response_model is ModelPlanningDecision:
+        return (
+            "Return exactly one JSON object with no extra keys.\n"
+            "Allowed action values: inspect_structure, search_code, find_symbol, read_file, "
+            "search_tests, finish_plan, request_human_input, stop_insufficient_evidence.\n"
+            "Always include action and action_reason. Never emit null fields.\n"
+            "Do not use an arguments object; place query, limit, file_path, line_start, "
+            "line_end, plan, message, and questions at the top level.\n"
+            "inspect_structure: optional limit only.\n"
+            "search_code, find_symbol, search_tests: query plus optional limit only.\n"
+            "read_file: file_path, line_start, and line_end only.\n"
+            "request_human_input: message and one or more questions only.\n"
+            "stop_insufficient_evidence: message only.\n"
+            "finish_plan: plan only. The plan must contain hypotheses, "
+            "preferred_hypothesis_id, planned_changes, verification_steps, risks, "
+            "assumptions, and open_questions.\n"
+            "Each hypothesis requires hypothesis_id, summary, mechanism, confidence, "
+            "supporting_evidence, contradicting_evidence, and unknowns.\n"
+            "Each evidence citation requires evidence_id and reason. Use only evidence IDs "
+            "present in the prompt.\n"
+            "Each planned change requires file_path, symbol when known, change_type, intent, "
+            "rationale, supporting_evidence, and estimated_scope.\n"
+            "Each verification step requires step_id, kind, description, target when known, "
+            "required, and expected_signal.\n"
+            "Do not output patch text, shell commands, repository state, tool traces, or "
+            "private reasoning.\n"
+            "Example inspection action: "
+            '{"action":"inspect_structure","action_reason":"Need repository layout.","limit":1}'
         )
     return (
         "Return exactly one JSON object that satisfies this response contract.\n"
@@ -317,9 +355,81 @@ def _validation_error_detail(exc: ValidationError) -> str:
     return "; ".join(parts)[:_MAX_DETAIL_CHARS]
 
 
+def _unwrap_response_wrapper(payload: JsonObject) -> JsonObject:
+    if len(payload) != 1:
+        return payload
+    for key in ("response", "result", "data"):
+        wrapped = payload.get(key)
+        if isinstance(wrapped, dict):
+            return cast("JsonObject", wrapped)
+    return payload
+
+
+def _drop_prompt_echo_noise(payload: JsonObject, *, allowed_keys: set[str]) -> JsonObject:
+    removable = {
+        "available_evidence",
+        "available_tools",
+        "data",
+        "function",
+        "function_call",
+        "prior_tool_trace",
+        "repository",
+        "repository_metadata",
+        "response",
+        "result",
+        "result_summary",
+        "step",
+        "tool_calls",
+        "tool_output",
+        "validation_feedback",
+    }
+    return {
+        key: value for key, value in payload.items() if key in allowed_keys or key not in removable
+    }
+
+
+def _normalize_action_reason_alias(payload: JsonObject) -> JsonObject:
+    reason = payload.get("reason")
+    if "action_reason" in payload or not isinstance(reason, str):
+        return payload
+    normalized = dict(payload)
+    normalized["action_reason"] = reason
+    normalized.pop("reason", None)
+    return normalized
+
+
+def _expand_arguments_wrapper(
+    payload: JsonObject,
+    *,
+    allowed_keys: set[str],
+) -> JsonObject:
+    arguments = payload.get("arguments")
+    if not isinstance(arguments, dict):
+        return payload
+    normalized = {key: value for key, value in payload.items() if key != "arguments"}
+    for key, value in arguments.items():
+        if key in allowed_keys and key not in normalized:
+            normalized[key] = value
+    return normalized
+
+
+def _normalize_model_payload(
+    response_model: type[BaseModel],
+    payload: JsonObject,
+) -> JsonObject:
+    normalized = _unwrap_response_wrapper(payload)
+    if response_model in {ModelAgentDecision, ModelPlanningDecision}:
+        allowed_keys = set(response_model.model_fields)
+        normalized = _drop_prompt_echo_noise(normalized, allowed_keys=allowed_keys)
+        normalized = _expand_arguments_wrapper(normalized, allowed_keys=allowed_keys)
+        return _normalize_action_reason_alias(normalized)
+    return normalized
+
+
 def _validate_model_object(response_model: type[ModelT], payload: JsonObject) -> ModelT:
+    normalized = _normalize_model_payload(response_model, payload)
     try:
-        return response_model.model_validate(payload)
+        return response_model.model_validate(normalized)
     except ValidationError as exc:
         detail = _validation_error_detail(exc)
         msg = f"Ollama returned invalid structured output: {detail}"
@@ -359,6 +469,7 @@ class OllamaBackend:
         self._native_probe_supported: bool | None = None
         self._native_probe_detail: str | None = None
         self._schema_modes: dict[str, RuntimeMode] = {}
+        self._last_runtime_mode: RuntimeMode | None = None
 
     @property
     def provider_name(self) -> str:
@@ -367,6 +478,12 @@ class OllamaBackend:
     @property
     def model_name(self) -> str:
         return self._settings.ollama_model
+
+    @property
+    def runtime_mode(self) -> str:
+        """Return the most recently selected structured-output mode."""
+
+        return self._last_runtime_mode or "unselected"
 
     def generate(
         self,
@@ -378,6 +495,7 @@ class OllamaBackend:
         """Generate strict JSON and validate it with the requested Pydantic schema."""
 
         runtime_mode = self._select_runtime_mode(response_model)
+        self._last_runtime_mode = runtime_mode
         if runtime_mode == _NATIVE_SCHEMA_MODE:
             return self._generate_with_native_schema(
                 prompt=prompt,
@@ -443,11 +561,21 @@ class OllamaBackend:
             system_instruction=_FINAL_PROBE_SYSTEM,
             prompt=_FINAL_PROBE_PROMPT,
         )
+        planning_native = self._probe_exact_native_schema(
+            response_model=ModelPlanningDecision,
+            system_instruction=_PLANNING_PROBE_SYSTEM,
+            prompt=_PLANNING_PROBE_PROMPT,
+        )
+        planning_fallback = self._probe_json_fallback_mode(
+            response_model=ModelPlanningDecision,
+            system_instruction=_PLANNING_PROBE_SYSTEM,
+            prompt=_PLANNING_PROBE_PROMPT,
+        )
 
         supported_modes: set[RuntimeMode] = set()
-        if action_native[0] and final_native[0]:
+        if action_native[0] and final_native[0] and planning_native[0]:
             supported_modes.add(_NATIVE_SCHEMA_MODE)
-        if action_fallback[0] and final_fallback[0]:
+        if action_fallback[0] and final_fallback[0] and planning_fallback[0]:
             supported_modes.add(_JSON_FALLBACK_MODE)
         runtime_mode = _probe_runtime_mode(supported_modes)
         ready = runtime_mode is not None
@@ -457,9 +585,13 @@ class OllamaBackend:
             else "No safe structured-output mode completed a full round trip."
         )
         native_schema_detail = (
-            f"small_probe={native_detail}; action={action_native[1]}; grounded={final_native[1]}"
+            f"small_probe={native_detail}; action={action_native[1]}; "
+            f"grounded={final_native[1]}; planning={planning_native[1]}"
         )
-        fallback_json_detail = f"action={action_fallback[1]}; grounded={final_fallback[1]}"
+        fallback_json_detail = (
+            f"action={action_fallback[1]}; grounded={final_fallback[1]}; "
+            f"planning={planning_fallback[1]}"
+        )
         return ProviderHealth(
             provider=self.provider_name,
             model=self.model_name,
@@ -471,7 +603,9 @@ class OllamaBackend:
             quantization=quantization if isinstance(quantization, str) else None,
             context_length=context_length,
             native_schema_supported=native_supported,
-            fallback_json_supported=action_fallback[0] and final_fallback[0],
+            fallback_json_supported=action_fallback[0]
+            and final_fallback[0]
+            and planning_fallback[0],
             runtime_mode=runtime_mode,
             native_schema_detail=native_schema_detail,
             fallback_json_detail=fallback_json_detail,
@@ -482,6 +616,10 @@ class OllamaBackend:
         cached = self._schema_modes.get(schema_key)
         if cached is not None:
             return cached
+
+        if response_model is ModelPlanningDecision:
+            self._schema_modes[schema_key] = _JSON_FALLBACK_MODE
+            return _JSON_FALLBACK_MODE
 
         native_supported, _detail = self._probe_native_schema_support()
         if native_supported:
@@ -717,6 +855,14 @@ class OllamaBackend:
                 "available_evidence, citation_validation_feedback, response, tool_calls, "
                 "tool_output, step, arguments, or result_summary."
             )
+        if response_model is ModelPlanningDecision:
+            return (
+                "OUTPUT OBJECT ONLY\n"
+                "- Return one planning action object, not a report, transcript, or patch.\n"
+                "- Never output repository, prior_tool_trace, available_evidence, "
+                "validation_feedback, response, tool_calls, tool_output, arguments, "
+                "or result_summary."
+            )
         if response_model is ModelGroundedResponse:
             return (
                 "OUTPUT OBJECT ONLY\n"
@@ -729,9 +875,13 @@ class OllamaBackend:
     def _probe_system_instruction(self, response_model: type[BaseModel]) -> str:
         if response_model is ModelAgentDecision:
             return _ACTION_PROBE_SYSTEM
+        if response_model is ModelPlanningDecision:
+            return _PLANNING_PROBE_SYSTEM
         return _FINAL_PROBE_SYSTEM
 
     def _probe_prompt(self, response_model: type[BaseModel]) -> str:
         if response_model is ModelAgentDecision:
             return _ACTION_PROBE_PROMPT
+        if response_model is ModelPlanningDecision:
+            return _PLANNING_PROBE_PROMPT
         return _FINAL_PROBE_PROMPT

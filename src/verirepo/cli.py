@@ -15,10 +15,17 @@ from rich.console import Console
 from verirepo import __version__
 from verirepo.application import VeriRepoApplication
 from verirepo.config import Settings
-from verirepo.errors import ExitCode, InputValidationError, VeriRepoError
+from verirepo.errors import (
+    AnalysisError,
+    ExitCode,
+    InputValidationError,
+    ProviderError,
+    VeriRepoError,
+)
 from verirepo.logging_setup import configure_logging
 from verirepo.models import repo_scan_to_dict
 from verirepo.providers import create_model_backend
+from verirepo.reporting import render_repair_plan_json, render_repair_plan_report
 from verirepo.repository.clone import clone_repository
 from verirepo.repository.scan import scan_cloned_repository
 from verirepo.repository.url import validate_repository_url
@@ -83,6 +90,33 @@ def _write_report(report: str, output: Path | None, *, force: bool) -> None:
     finally:
         if temporary.exists():
             temporary.unlink()
+
+
+def _read_issue_file(path: Path, *, max_chars: int) -> str:
+    target = path.expanduser()
+    if target.is_symlink():
+        msg = "Issue file must not be a symbolic link."
+        raise InputValidationError(msg)
+    if not target.is_file():
+        msg = f"Issue file is not a regular file: {target}"
+        raise InputValidationError(msg)
+    try:
+        size = target.stat().st_size
+    except OSError as exc:
+        msg = f"Could not inspect issue file: {target}"
+        raise InputValidationError(msg) from exc
+    if size > max_chars * 4:
+        msg = "Issue file exceeds the configured input-size limit."
+        raise InputValidationError(msg)
+    try:
+        content = target.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        msg = "Issue file must be readable UTF-8 text."
+        raise InputValidationError(msg) from exc
+    if len(content) > max_chars:
+        msg = f"Issue file exceeds the configured {max_chars:,}-character limit."
+        raise InputValidationError(msg)
+    return content
 
 
 def _execute(command: Callable[[], str], *, verbose: bool) -> None:
@@ -277,6 +311,79 @@ def investigate(
             output=output,
             force=force,
         )
+
+    _execute(command, verbose=verbose)
+
+
+@app.command()
+def plan(
+    repository_url: Annotated[str, typer.Argument(help="Public GitHub repository URL")],
+    *,
+    issue: Annotated[
+        str | None,
+        typer.Option("--issue", help="Issue text to investigate and plan."),
+    ] = None,
+    issue_file: Annotated[
+        Path | None,
+        typer.Option("--issue-file", help="Read issue text from a UTF-8 regular file."),
+    ] = None,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the Markdown report to this path."),
+    ] = None,
+    json_output: Annotated[
+        Path | None,
+        typer.Option("--json-output", help="Write the machine-readable run record here."),
+    ] = None,
+    force: Annotated[bool, typer.Option("--force")] = False,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Create an evidence-backed repair plan without executing or modifying code."""
+
+    def command() -> str:
+        settings = Settings.from_env()
+        if (issue is None) == (issue_file is None):
+            msg = "Provide exactly one of --issue or --issue-file."
+            raise InputValidationError(msg)
+        if issue_file is not None:
+            issue_text = _read_issue_file(
+                issue_file,
+                max_chars=settings.planning_max_issue_chars,
+            )
+            source = "file"
+        else:
+            issue_text = issue or ""
+            source = "cli"
+        if (
+            output is not None
+            and json_output is not None
+            and output.expanduser().resolve(strict=False)
+            == json_output.expanduser().resolve(strict=False)
+        ):
+            msg = "--output and --json-output must refer to different paths."
+            raise InputValidationError(msg)
+        application = VeriRepoApplication(settings)
+        result = application.plan_result(repository_url, issue_text, source=source)
+        markdown = render_repair_plan_report(result)
+        _write_report(markdown, output, force=force)
+        if json_output is not None:
+            _write_report(render_repair_plan_json(result), json_output, force=force)
+        messages: list[str] = []
+        if output is not None:
+            messages.append(f"Report written to {output.expanduser()}")
+        if json_output is not None:
+            messages.append(f"Run record written to {json_output.expanduser()}")
+        if messages:
+            typer.echo("\n".join(messages))
+        outcome = result.plan.outcome
+        if outcome.value == "provider_failure":
+            detail = result.plan.risks[0] if result.plan.risks else "Model provider failed."
+            raise ProviderError(detail)
+        if outcome.value != "plan_ready":
+            detail = result.plan.risks[0] if result.plan.risks else outcome.value
+            msg = f"Repair planning ended with {outcome.value}: {detail}"
+            raise AnalysisError(msg)
+        return ""
 
     _execute(command, verbose=verbose)
 

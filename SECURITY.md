@@ -28,7 +28,9 @@ outside the current CLI adversary model.
 
 ### Protected boundaries
 
-- The `investigate` model can choose only registered read-only tools; it cannot create new tools.
+- The `investigate` and `plan` models can choose only registered read-only tools; they cannot create new tools.
+- Repair planning is analysis-only: it cannot execute repository code, install dependencies, apply patches, or claim that an issue was fixed.
+- A `plan_ready` result requires deterministic validation of all evidence IDs, repository paths, line ranges, preferred hypotheses, planned files, and required verification steps.
 - Agent steps, prompt state, tool results, exact reads, and repeated calls are bounded.
 - Agent reports expose tool actions and outcomes, not private chain-of-thought.
 
@@ -71,6 +73,8 @@ outside the current CLI adversary model.
    Source-evidence secret redaction is a release blocker for the agent path.
 8. **Semantic misinterpretation:** valid citations do not prove the answer is entailed by
    the cited text. A separate answer-versus-evidence evaluator remains pending.
+9. **Planning is not repair:** a plausible root-cause hypothesis and verification plan may still be wrong. No planning report is proof that a patch will work.
+10. **Future execution boundary:** running tests or project commands is intentionally disabled until the isolated-execution design is implemented and separately reviewed.
 
 ## Deployment warning
 
