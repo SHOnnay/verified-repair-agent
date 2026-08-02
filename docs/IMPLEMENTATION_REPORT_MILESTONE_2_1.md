@@ -52,9 +52,9 @@ Ground truth: `tests/fixtures/tiny_fastapi_repo/app/services.py`, symbol `Greete
 regression target `tests/fixtures/tiny_fastapi_repo/tests/test_services.py`, no production
 patch.
 
-- `qwen2.5:3b` (Model A, free small profile): **not certified**. `doctor` is green but
-  native schema is unsupported on this model (grammar initialization fails), so the
-  validated-JSON fallback is selected. Four controlled runs each ended in
+- `qwen2.5:3b` (Model A, free small profile): **experimental, not certified**. `doctor` is
+  green but native schema is unsupported on this model (grammar initialization fails), so
+  the validated-JSON fallback is selected. Four controlled runs each ended in
   `provider_failure` at the first decision (missing `query`, flattened record objects,
   hallucinated evidence ID rejected by trusted validation). Final run: 0 steps, 24 s wall.
 - `qwen3.5:9b` (Model B): **certified**. One controlled run produced `plan_ready`:
@@ -127,6 +127,7 @@ coverage rose from 81.87% to 81.97% after the refactor.
 The certification gate is met with the installed `qwen3.5:9b` model: the engineering
 suite is green, `doctor` is green, the controlled known issue produces a correct
 `plan_ready` result, and a public-repository run produced an honest bounded refusal with
-no repository file changed. The free small profile `qwen2.5:3b` is not certified (see
-"Remaining limitations" in the certification section); execution or verification of the
-generated plan remains future work because this milestone is analysis-only.
+no repository file changed. The free small profile `qwen2.5:3b` is experimental and not
+certified (see "Remaining limitations" in the certification section); execution or
+verification of the generated plan remains future work because this milestone is
+analysis-only.

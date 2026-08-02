@@ -27,12 +27,12 @@ Planning actions now prefer validated JSON fallback mode by default because it w
 
 ## Tested local models on this workstation
 
-| Model | Installed | `doctor` | Selected mode | Live `plan` result on `pallets/itsdangerous` | Notes |
+| Model | Installed | `doctor` | Selected mode | Controlled known-issue result | Notes |
 |---|---|---|---|---|---|
-| `qwen3.5:9b` | Yes | Ready | `mixed` | `provider_failure` on tested planning prompts | Default configured model. Installed locally during certification. Doctor passed, but live planning still returned malformed or schema-invalid outputs. |
-| `qwen2.5:3b` | Yes | Ready | `validated_json_fallback` | `insufficient_evidence` on tested planning prompts | Most reliable small free local profile on this workstation. Stayed bounded and auditable without any hosted API key. |
-| `phi3.5:3.8b` | Yes | Ready | `validated_json_fallback` | `insufficient_evidence` or `provider_failure` | Better than raw grammar failure, but still not good enough for a certified `plan_ready` result. |
-| `llama3.2:1b` | Yes | not tested | unknown | not run | Installed but not part of milestone certification. |
+| `qwen3.5:9b` | Yes | Ready | `mixed` (planning uses `validated_json_fallback`) | **`plan_ready` (certified)** | **Certified planning model.** Produced a correct `plan_ready` plan for the controlled fixture issue on this workstation (8 steps: preferred hypothesis, `modify` change intent, required `regression_test`). Public-repo run on `pallets/itsdangerous` ended in an honest `insufficient_evidence` refusal. Default configured model. |
+| `qwen2.5:3b` | Yes | Ready | `validated_json_fallback` | `provider_failure` | **Experimental, not supported.** Native schema unsupported (grammar initialization fails); every controlled run ended in `provider_failure` at the first decision (missing `query`, flattened record objects, hallucinated evidence IDs rejected by trusted validation). |
+| `phi3.5:3.8b` | Yes | Ready | `validated_json_fallback` | `provider_failure` | Experimental. Not good enough for a certified `plan_ready` result. |
+| `llama3.2:1b` | Yes | not tested | unknown | `provider_failure` | Installed but not part of milestone certification. |
 
 ## Operational guidance
 
@@ -44,10 +44,10 @@ Planning actions now prefer validated JSON fallback mode by default because it w
 
 ## Current limitations
 
-- No installed local model has yet produced a certified live `plan_ready` output for the Milestone 2 repair-planning flow on this workstation.
-- `qwen3.5:9b` now installs and passes `doctor`, but live planning quality is still not sufficient.
-- `qwen2.5:3b` stays bounded and auditable, but repeatedly exhausts the planning budget on the tested public repository instead of producing a validated plan.
-- Passing `doctor` establishes protocol compatibility, not repair-plan quality.
+- The certified planning model on this workstation is `qwen3.5:9b`; it produced a correct `plan_ready` plan for the controlled fixture issue, and an honest bounded refusal on a public repository. The result is scoped to this hardware and Ollama `0.31.1`.
+- `qwen2.5:3b` is experimental and not supported: it stays bounded and auditable, but every controlled planning run ended in `provider_failure` on schema-invalid output instead of a validated plan.
+- `phi3.5:3.8b` and `llama3.2:1b` are experimental and are not part of milestone certification.
+- Passing `doctor` establishes protocol compatibility, not repair-plan quality; live planning quality must be certified separately against known issues and evidence.
 
 ## Repair-planning schema
 

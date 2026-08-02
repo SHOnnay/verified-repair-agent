@@ -55,7 +55,9 @@ Install and pull the default model profile:
 ollama pull qwen3.5:9b
 ```
 
-For the smaller free local profiles validated during certification:
+The smaller free profile `qwen2.5:3b` is **experimental and not supported** for repair
+planning; it passes `doctor` but does not reliably produce schema-valid planning
+records. Use it for evaluation only:
 
 ```bash
 ollama pull qwen2.5:3b
@@ -73,13 +75,13 @@ Expected readiness output resembles:
 
 ```text
 Provider: ollama
-Model: qwen2.5:3b
+Model: qwen3.5:9b
 Ready: yes
 Detail: Structured round-trip probe succeeded.
 Endpoint: http://127.0.0.1:11434
 Native schema supported: yes
 Validated JSON fallback supported: yes
-Selected runtime mode: validated_json_fallback
+Selected runtime mode: mixed
 ```
 
 No API key is required in local mode. For slower local models and longer prompts, increase `VERIREPO_PROVIDER_TIMEOUT_MS` above the 60-second default.
