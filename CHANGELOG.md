@@ -5,6 +5,16 @@ the first public release is tagged.
 
 ## [Unreleased]
 
+### Milestone 2.1 planner reliability
+
+- replaced monolithic model-authored repair plans with an incremental validated planning ledger;
+- added small actions for recording one hypothesis, one planned change, and one verification step at a time;
+- moved final plan assembly and preferred-hypothesis selection into trusted deterministic code;
+- added dynamic action guidance so finish is unavailable until the minimum ledger invariants are satisfied;
+- preserved evidence hashing, commit pinning, file/path validation, bounded retries, and safe terminal outcomes;
+- added bounded deterministic auto-finalization only when the action budget ends with an already complete ledger;
+- expanded tests for schema simplification, action prerequisites, invalid record rejection, prompt state, and auto-finalization.
+
 ## 0.4.0.dev0
 - added `verirepo plan` for analysis-only, evidence-backed repair planning;
 - added immutable issue, evidence, hypothesis, planned-change, verification, run, and trace contracts;

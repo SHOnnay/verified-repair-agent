@@ -1,4 +1,4 @@
-"""Strict model-facing schemas for the repair planning agent."""
+"""Strict, small-step model schemas for the repair planning agent."""
 
 from __future__ import annotations
 
@@ -16,6 +16,9 @@ PlanningAction = Literal[
     "find_symbol",
     "read_file",
     "search_tests",
+    "record_hypothesis",
+    "record_planned_change",
+    "record_verification_step",
     "finish_plan",
     "request_human_input",
     "stop_insufficient_evidence",
@@ -36,19 +39,22 @@ def _validate_safe_text(value: str) -> str:
     return value
 
 
-class ModelEvidenceCitation(BaseModel):
-    """Reference an evidence identifier already supplied by deterministic tools."""
+def _validate_identifier_list(values: list[str], *, prefix: str) -> list[str]:
+    seen: set[str] = set()
+    for value in values:
+        suffix = value[len(prefix) :] if value.startswith(prefix) else ""
+        if not suffix or suffix.startswith("0") or not suffix.isdigit():
+            msg = f"identifiers must use the {prefix}<positive-number> format"
+            raise ValueError(msg)
+        if value in seen:
+            msg = "identifier lists must not contain duplicates"
+            raise ValueError(msg)
+        seen.add(value)
+    return values
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
-    evidence_id: str = Field(pattern=r"^E[1-9][0-9]*$")
-    reason: str = Field(min_length=1, max_length=500)
-
-    _safe_reason = field_validator("reason")(_validate_safe_text)
-
-
-class ModelHypothesis(BaseModel):
-    """Model proposal for one root-cause hypothesis."""
+class ModelHypothesisRecord(BaseModel):
+    """One small model-authored hypothesis record."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -56,8 +62,8 @@ class ModelHypothesis(BaseModel):
     summary: str = Field(min_length=1, max_length=1_000)
     mechanism: str = Field(min_length=1, max_length=2_000)
     confidence: float = Field(ge=0.0, le=1.0)
-    supporting_evidence: list[ModelEvidenceCitation] = Field(min_length=1, max_length=8)
-    contradicting_evidence: list[ModelEvidenceCitation] = Field(default_factory=list, max_length=4)
+    supporting_evidence_ids: list[str] = Field(min_length=1, max_length=8)
+    contradicting_evidence_ids: list[str] = Field(default_factory=list, max_length=4)
     unknowns: list[str] = Field(default_factory=list, max_length=8)
 
     _safe_summary = field_validator("summary", "mechanism")(_validate_safe_text)
@@ -65,9 +71,14 @@ class ModelHypothesis(BaseModel):
         lambda values: [_validate_safe_text(value) for value in values]
     )
 
+    @field_validator("supporting_evidence_ids", "contradicting_evidence_ids")
+    @classmethod
+    def validate_evidence_ids(cls, values: list[str]) -> list[str]:
+        return _validate_identifier_list(values, prefix="E")
 
-class ModelPlannedChange(BaseModel):
-    """Model proposal for a minimal change intent, never patch text."""
+
+class ModelPlannedChangeRecord(BaseModel):
+    """One model-authored change intent, never patch text."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -76,7 +87,7 @@ class ModelPlannedChange(BaseModel):
     change_type: Literal["modify", "add_test", "modify_test", "configuration"]
     intent: str = Field(min_length=1, max_length=1_500)
     rationale: str = Field(min_length=1, max_length=2_000)
-    supporting_evidence: list[ModelEvidenceCitation] = Field(min_length=1, max_length=8)
+    supporting_evidence_ids: list[str] = Field(min_length=1, max_length=8)
     estimated_scope: Literal["small", "medium", "large"]
 
     _safe_text = field_validator("symbol", "intent", "rationale")(
@@ -93,9 +104,14 @@ class ModelPlannedChange(BaseModel):
             raise ValueError(msg)
         return value
 
+    @field_validator("supporting_evidence_ids")
+    @classmethod
+    def validate_evidence_ids(cls, values: list[str]) -> list[str]:
+        return _validate_identifier_list(values, prefix="E")
 
-class ModelVerificationStep(BaseModel):
-    """Model proposal for a later deterministic verification action."""
+
+class ModelVerificationStepRecord(BaseModel):
+    """One later deterministic verification requirement."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -120,34 +136,25 @@ class ModelVerificationStep(BaseModel):
     )
 
 
-class ModelRepairPlan(BaseModel):
-    """Model-authored plan that must pass deterministic local validation."""
+def _reject_unexpected(
+    action: str,
+    values: Mapping[str, object | None],
+    *,
+    allowed: set[str],
+) -> None:
+    """Raise when a decision carries a field incompatible with its action."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    hypotheses: list[ModelHypothesis] = Field(min_length=1, max_length=3)
-    preferred_hypothesis_id: str = Field(pattern=r"^H[1-9][0-9]*$")
-    planned_changes: list[ModelPlannedChange] = Field(min_length=1, max_length=5)
-    verification_steps: list[ModelVerificationStep] = Field(min_length=1, max_length=12)
-    risks: list[str] = Field(default_factory=list, max_length=10)
-    assumptions: list[str] = Field(default_factory=list, max_length=10)
-    open_questions: list[str] = Field(default_factory=list, max_length=10)
-
-    _safe_lists = field_validator("risks", "assumptions", "open_questions")(
-        lambda values: [_validate_safe_text(value) for value in values]
+    unexpected = sorted(
+        name for name, value in values.items() if name not in allowed and value is not None
     )
-
-    @model_validator(mode="after")
-    def validate_preferred_hypothesis(self) -> ModelRepairPlan:
-        identifiers = {item.hypothesis_id for item in self.hypotheses}
-        if self.preferred_hypothesis_id not in identifiers:
-            msg = "preferred_hypothesis_id must identify a supplied hypothesis"
-            raise ValueError(msg)
-        return self
+    if unexpected:
+        joined = ", ".join(unexpected)
+        msg = f"{action} received incompatible field(s): {joined}"
+        raise ValueError(msg)
 
 
 class ModelPlanningDecision(BaseModel):
-    """One model-selected read-only action or terminal planning result."""
+    """One model-selected read action, ledger record, or terminal decision."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -158,16 +165,25 @@ class ModelPlanningDecision(BaseModel):
     file_path: str | None = Field(default=None, max_length=1_024)
     line_start: int | None = Field(default=None, ge=1)
     line_end: int | None = Field(default=None, ge=1)
-    plan: ModelRepairPlan | None = None
+    hypothesis: ModelHypothesisRecord | None = None
+    planned_change: ModelPlannedChangeRecord | None = None
+    verification_step: ModelVerificationStepRecord | None = None
+    preferred_hypothesis_id: str | None = Field(default=None, pattern=r"^H[1-9][0-9]*$")
+    risks: list[str] = Field(default_factory=list, max_length=10)
+    assumptions: list[str] = Field(default_factory=list, max_length=10)
+    open_questions: list[str] = Field(default_factory=list, max_length=10)
     message: str | None = Field(default=None, max_length=2_000)
     questions: list[str] = Field(default_factory=list, max_length=8)
 
     _safe_text = field_validator("action_reason", "query", "message")(
         lambda value: None if value is None else _validate_safe_text(value)
     )
-    _safe_questions = field_validator("questions")(
-        lambda values: [_validate_safe_text(value) for value in values]
-    )
+    _safe_lists = field_validator(
+        "risks",
+        "assumptions",
+        "open_questions",
+        "questions",
+    )(lambda values: [_validate_safe_text(value) for value in values])
 
     @field_validator("file_path")
     @classmethod
@@ -190,58 +206,187 @@ class ModelPlanningDecision(BaseModel):
             "line_start": self.line_start,
             "line_end": self.line_end,
         }
+        record_values = {
+            "hypothesis": self.hypothesis,
+            "planned_change": self.planned_change,
+            "verification_step": self.verification_step,
+        }
+        finish_values = {
+            "preferred_hypothesis_id": self.preferred_hypothesis_id,
+            "risks": self.risks or None,
+            "assumptions": self.assumptions or None,
+            "open_questions": self.open_questions or None,
+        }
         terminal_values = {
-            "plan": self.plan,
             "message": self.message,
             "questions": self.questions or None,
         }
 
-        def reject_present(values: Mapping[str, object | None], *, allowed: set[str]) -> None:
-            unexpected = sorted(
-                name for name, value in values.items() if name not in allowed and value is not None
-            )
-            if unexpected:
-                joined = ", ".join(unexpected)
-                msg = f"{self.action} received incompatible field(s): {joined}"
-                raise ValueError(msg)
-
         if self.action in {"search_code", "find_symbol", "search_tests"}:
-            if self.query is None or not self.query.strip():
-                msg = f"{self.action} requires query"
-                raise ValueError(msg)
-            reject_present(tool_values, allowed={"query", "limit"})
-            reject_present(terminal_values, allowed=set())
+            self._validate_search_action(tool_values, record_values, finish_values, terminal_values)
         elif self.action == "read_file":
-            if self.file_path is None or self.line_start is None or self.line_end is None:
-                msg = "read_file requires file_path, line_start, and line_end"
-                raise ValueError(msg)
-            if self.line_end < self.line_start:
-                msg = "line_end must be greater than or equal to line_start"
-                raise ValueError(msg)
-            reject_present(
-                tool_values,
-                allowed={"file_path", "line_start", "line_end"},
-            )
-            reject_present(terminal_values, allowed=set())
+            self._validate_read_action(tool_values, record_values, finish_values, terminal_values)
         elif self.action == "inspect_structure":
-            reject_present(tool_values, allowed={"limit"})
-            reject_present(terminal_values, allowed=set())
+            self._validate_inspect_action(
+                tool_values, record_values, finish_values, terminal_values
+            )
+        elif self.action == "record_hypothesis":
+            self._validate_record_hypothesis(
+                tool_values, record_values, finish_values, terminal_values
+            )
+        elif self.action == "record_planned_change":
+            self._validate_record_change(tool_values, record_values, finish_values, terminal_values)
+        elif self.action == "record_verification_step":
+            self._validate_record_verification(
+                tool_values, record_values, finish_values, terminal_values
+            )
         elif self.action == "finish_plan":
-            if self.plan is None:
-                msg = "finish_plan requires plan"
-                raise ValueError(msg)
-            reject_present(tool_values, allowed=set())
-            reject_present(terminal_values, allowed={"plan"})
+            self._validate_finish_action(tool_values, record_values, finish_values, terminal_values)
         elif self.action == "request_human_input":
-            if self.message is None or not self.questions:
-                msg = "request_human_input requires message and at least one question"
-                raise ValueError(msg)
-            reject_present(tool_values, allowed=set())
-            reject_present(terminal_values, allowed={"message", "questions"})
+            self._validate_human_input(tool_values, record_values, finish_values, terminal_values)
         elif self.action == "stop_insufficient_evidence":
-            if self.message is None:
-                msg = "stop_insufficient_evidence requires message"
-                raise ValueError(msg)
-            reject_present(tool_values, allowed=set())
-            reject_present(terminal_values, allowed={"message"})
+            self._validate_stop_action(tool_values, record_values, finish_values, terminal_values)
         return self
+
+    def _validate_search_action(
+        self,
+        tool_values: Mapping[str, object | None],
+        record_values: Mapping[str, object | None],
+        finish_values: Mapping[str, object | None],
+        terminal_values: Mapping[str, object | None],
+    ) -> None:
+        if self.query is None or not self.query.strip():
+            msg = f"{self.action} requires query"
+            raise ValueError(msg)
+        _reject_unexpected(self.action, tool_values, allowed={"query", "limit"})
+        _reject_unexpected(self.action, record_values, allowed=set())
+        _reject_unexpected(self.action, finish_values, allowed=set())
+        _reject_unexpected(self.action, terminal_values, allowed=set())
+
+    def _validate_read_action(
+        self,
+        tool_values: Mapping[str, object | None],
+        record_values: Mapping[str, object | None],
+        finish_values: Mapping[str, object | None],
+        terminal_values: Mapping[str, object | None],
+    ) -> None:
+        if self.file_path is None or self.line_start is None or self.line_end is None:
+            msg = "read_file requires file_path, line_start, and line_end"
+            raise ValueError(msg)
+        if self.line_end < self.line_start:
+            msg = "line_end must be greater than or equal to line_start"
+            raise ValueError(msg)
+        _reject_unexpected(
+            self.action, tool_values, allowed={"file_path", "line_start", "line_end"}
+        )
+        _reject_unexpected(self.action, record_values, allowed=set())
+        _reject_unexpected(self.action, finish_values, allowed=set())
+        _reject_unexpected(self.action, terminal_values, allowed=set())
+
+    def _validate_inspect_action(
+        self,
+        tool_values: Mapping[str, object | None],
+        record_values: Mapping[str, object | None],
+        finish_values: Mapping[str, object | None],
+        terminal_values: Mapping[str, object | None],
+    ) -> None:
+        _reject_unexpected(self.action, tool_values, allowed={"limit"})
+        _reject_unexpected(self.action, record_values, allowed=set())
+        _reject_unexpected(self.action, finish_values, allowed=set())
+        _reject_unexpected(self.action, terminal_values, allowed=set())
+
+    def _validate_record_hypothesis(
+        self,
+        tool_values: Mapping[str, object | None],
+        record_values: Mapping[str, object | None],
+        finish_values: Mapping[str, object | None],
+        terminal_values: Mapping[str, object | None],
+    ) -> None:
+        if self.hypothesis is None:
+            msg = "record_hypothesis requires hypothesis"
+            raise ValueError(msg)
+        _reject_unexpected(self.action, tool_values, allowed=set())
+        _reject_unexpected(self.action, record_values, allowed={"hypothesis"})
+        _reject_unexpected(self.action, finish_values, allowed=set())
+        _reject_unexpected(self.action, terminal_values, allowed=set())
+
+    def _validate_record_change(
+        self,
+        tool_values: Mapping[str, object | None],
+        record_values: Mapping[str, object | None],
+        finish_values: Mapping[str, object | None],
+        terminal_values: Mapping[str, object | None],
+    ) -> None:
+        if self.planned_change is None:
+            msg = "record_planned_change requires planned_change"
+            raise ValueError(msg)
+        _reject_unexpected(self.action, tool_values, allowed=set())
+        _reject_unexpected(self.action, record_values, allowed={"planned_change"})
+        _reject_unexpected(self.action, finish_values, allowed=set())
+        _reject_unexpected(self.action, terminal_values, allowed=set())
+
+    def _validate_record_verification(
+        self,
+        tool_values: Mapping[str, object | None],
+        record_values: Mapping[str, object | None],
+        finish_values: Mapping[str, object | None],
+        terminal_values: Mapping[str, object | None],
+    ) -> None:
+        if self.verification_step is None:
+            msg = "record_verification_step requires verification_step"
+            raise ValueError(msg)
+        _reject_unexpected(self.action, tool_values, allowed=set())
+        _reject_unexpected(self.action, record_values, allowed={"verification_step"})
+        _reject_unexpected(self.action, finish_values, allowed=set())
+        _reject_unexpected(self.action, terminal_values, allowed=set())
+
+    def _validate_finish_action(
+        self,
+        tool_values: Mapping[str, object | None],
+        record_values: Mapping[str, object | None],
+        finish_values: Mapping[str, object | None],
+        terminal_values: Mapping[str, object | None],
+    ) -> None:
+        _reject_unexpected(self.action, tool_values, allowed=set())
+        _reject_unexpected(self.action, record_values, allowed=set())
+        _reject_unexpected(
+            self.action,
+            finish_values,
+            allowed={
+                "preferred_hypothesis_id",
+                "risks",
+                "assumptions",
+                "open_questions",
+            },
+        )
+        _reject_unexpected(self.action, terminal_values, allowed=set())
+
+    def _validate_human_input(
+        self,
+        tool_values: Mapping[str, object | None],
+        record_values: Mapping[str, object | None],
+        finish_values: Mapping[str, object | None],
+        terminal_values: Mapping[str, object | None],
+    ) -> None:
+        if self.message is None or not self.questions:
+            msg = "request_human_input requires message and at least one question"
+            raise ValueError(msg)
+        _reject_unexpected(self.action, tool_values, allowed=set())
+        _reject_unexpected(self.action, record_values, allowed=set())
+        _reject_unexpected(self.action, finish_values, allowed=set())
+        _reject_unexpected(self.action, terminal_values, allowed={"message", "questions"})
+
+    def _validate_stop_action(
+        self,
+        tool_values: Mapping[str, object | None],
+        record_values: Mapping[str, object | None],
+        finish_values: Mapping[str, object | None],
+        terminal_values: Mapping[str, object | None],
+    ) -> None:
+        if self.message is None:
+            msg = "stop_insufficient_evidence requires message"
+            raise ValueError(msg)
+        _reject_unexpected(self.action, tool_values, allowed=set())
+        _reject_unexpected(self.action, record_values, allowed=set())
+        _reject_unexpected(self.action, finish_values, allowed=set())
+        _reject_unexpected(self.action, terminal_values, allowed={"message"})

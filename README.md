@@ -19,7 +19,7 @@ Issue
   → human approval
 ```
 
-> **Current status:** `v0.4.0.dev0`. The repository-intelligence core, provider-neutral local-model layer, and analysis-only repair-planning agent are implemented. `verirepo plan` creates commit-pinned root-cause hypotheses, a minimal proposed change set, and a verification plan without executing or modifying repository code. Ollama is the default and requires no API key. Repair execution, sandboxing, test reproduction, patch application, and verified-fix claims are not implemented yet.
+> **Current status:** `v0.4.0.dev0` plus the Milestone 2.1 planner-reliability update. The repository-intelligence core, provider-neutral local-model layer, and analysis-only repair-planning agent are implemented. `verirepo plan` now records one hypothesis, one change intent, and one verification step at a time; trusted application code validates and assembles the final plan. Ollama is the default and requires no API key. Repair execution, sandboxing, test reproduction, patch application, and verified-fix claims are not implemented yet.
 
 ## What works now
 
@@ -37,6 +37,8 @@ Issue
 - a `doctor` command that checks the configured model service, model installation, and selected structured-output mode;
 - analysis-only issue investigation with evidence-backed root-cause hypotheses;
 - immutable repair-run records, bounded planning states, and deterministic plan validation;
+- incremental planning ledger: the model records small validated components instead of generating one large plan object;
+- deterministic plan assembly, preferred-hypothesis selection, and bounded auto-finalization only when the ledger is already complete;
 - Markdown and JSON planning reports that never claim a repair was applied.
 
 ## Local-first quick start
@@ -102,7 +104,7 @@ verirepo plan https://github.com/owner/project \
   --json-output repair-run.json
 ```
 
-`investigate` is the general repository-investigation path. `plan` is the repair-oriented agentic path: it repeatedly chooses bounded read-only tools, gathers supporting and contradicting evidence, and either returns a validated analysis-only plan, requests human input, or stops honestly. Neither command executes repository code or changes files.
+`investigate` is the general repository-investigation path. `plan` is the repair-oriented agentic path: it repeatedly chooses bounded read-only tools, gathers supporting and contradicting evidence, and records one validated planning component at a time. The deterministic controller—not the model—assembles the final plan only after the ledger contains a grounded hypothesis, a minimal change intent, and a required reproduction or regression-test step. Neither command executes repository code or changes files.
 
 ## Model architecture
 
@@ -187,7 +189,7 @@ Repository and process resource limits remain configurable in `.env.example` and
 
 ## Read-only agent tools
 
-General investigation uses `inspect_structure`, `search_code`, `find_symbol`, `read_file`, and `finish`. Repair planning adds `search_tests`, `finish_plan`, `request_human_input`, and `stop_insufficient_evidence`.
+General investigation uses `inspect_structure`, `search_code`, `find_symbol`, `read_file`, and `finish`. Repair planning adds `search_tests`, `record_hypothesis`, `record_planned_change`, `record_verification_step`, `finish_plan`, `request_human_input`, and `stop_insufficient_evidence`.
 
 Every action is schema-validated, argument-checked, bounded, and recorded as an operational trace. The current agent cannot run shell commands, install dependencies, execute tests, change files, create commits, or publish pull requests.
 
@@ -205,12 +207,11 @@ python -m build
 Checks completed in the current environment:
 
 ```text
-171 tests passed
-81.74% combined line/branch coverage
-Ruff format, Ruff lint, mypy, Bandit, build, and clean wheel install passed
-Installed CLI help and version commands passed
-Installed CLI doctor passed with qwen3.5:9b and reported mixed native/fallback support
-Live repair-planning safety paths stayed bounded, but no installed local model produced a certified plan_ready result yet
+182 tests passed in the isolated Milestone 2.1 build
+81.87% combined line/branch coverage in the isolated build
+Python compilation passed outside the deliberately malformed parser fixture
+Ruff, mypy, Bandit, build, clean-install, and live Ollama certification must be rerun on the integration branch
+The previous monolithic planner remained safe but did not produce a certified live plan_ready result; Milestone 2.1 specifically addresses that reliability gap
 ```
 
 ## Repository layout
@@ -232,17 +233,19 @@ src/verirepo/
 
 ## Current repair-planning milestone
 
-`verirepo plan` now performs analysis-only repair planning:
+`verirepo plan` now performs analysis-only repair planning through an incremental ledger:
 
 1. normalizes bounded issue input;
 2. scans and pins the repository to one commit;
 3. lets the configured model choose registered read-only tools;
-4. validates every evidence ID, file path, line range, and proposed file;
-5. requires a future reproduction or regression-test step before accepting a plan;
-6. produces `plan_ready`, `needs_human_input`, `insufficient_evidence`, or provider-failure outcomes;
-7. writes a human-readable Markdown report and optional machine-readable JSON record.
+4. validates and stores one root-cause hypothesis;
+5. validates and stores one minimal change intent;
+6. validates and stores verification steps separately;
+7. deterministically assembles the final plan and chooses the highest-confidence hypothesis when the model does not explicitly select one;
+8. produces `plan_ready`, `needs_human_input`, `insufficient_evidence`, or provider-failure outcomes;
+9. writes a human-readable Markdown report and optional machine-readable JSON record.
 
-The next milestone is the isolated execution and reproduction layer. It will not begin until the sandbox threat model is certified on supported runtimes.
+Milestone 2.1 must now be certified with a free local model against a controlled known issue and at least one ordinary public repository. The isolated execution and reproduction layer will not begin until planner quality is green and the sandbox threat model is certified on supported runtimes.
 
 See:
 - [`docs/MILESTONE_2_REPAIR_PLANNING.md`](docs/MILESTONE_2_REPAIR_PLANNING.md)

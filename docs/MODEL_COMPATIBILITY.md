@@ -52,3 +52,23 @@ Planning actions now prefer validated JSON fallback mode by default because it w
 ## Repair-planning schema
 
 Milestone 2 adds `ModelPlanningDecision`, which is more complex than the earlier investigation action schema. The Ollama backend now probes this exact schema as part of `doctor`, records the selected runtime mode in each repair-planning run, and prefers validated JSON fallback for planning so that malformed native-schema behavior does not silently bypass local validation. Live planning quality still must be certified separately against known issues and evidence.
+## Milestone 2.1 planner-reliability architecture
+
+The original Milestone 2 planner required one model response to contain hypotheses, evidence citations, planned changes, verification steps, risks, assumptions, open questions, and final status. That response contract was safe after validation but too demanding for the tested free local models.
+
+Milestone 2.1 changes the protocol to small validated records:
+
+```text
+read/search action
+  → record one hypothesis
+  → record one planned change
+  → record one verification step
+  → deterministic final assembly
+```
+
+The model-facing schema no longer contains a monolithic `plan` payload. Each accepted record is immediately resolved against the currently visible evidence and stored as a trusted immutable object. Later prompt-window trimming cannot invalidate an already resolved evidence reference.
+
+`finish_plan` now carries only optional plan metadata. The controller selects the highest-confidence recorded hypothesis when no valid preference is supplied. If the action budget ends after the ledger is already complete, trusted code may finalize it and records that fact as a risk note. An incomplete ledger still ends as `insufficient_evidence`.
+
+This design improves small-model reliability without accepting unvalidated prose, weakening citation rules, or pretending that repeated loops guarantee correctness. Live local-model certification remains required.
+

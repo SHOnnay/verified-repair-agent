@@ -81,6 +81,15 @@ class VerificationStep:
 
 
 @dataclass(frozen=True, slots=True)
+class PlanningDraft:
+    """Incrementally validated plan ledger assembled by trusted application code."""
+
+    hypotheses: tuple[RootCauseHypothesis, ...] = field(default_factory=tuple)
+    planned_changes: tuple[PlannedChange, ...] = field(default_factory=tuple)
+    verification_steps: tuple[VerificationStep, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True, slots=True)
 class RepairPlan:
     """Validated, commit-pinned repair plan with no executable patch content."""
 

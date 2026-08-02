@@ -100,63 +100,58 @@ class FakePlanningDriver:
 
     def decide(self, _prompt: str) -> ModelPlanningDecision:
         self._calls += 1
-        if self._calls == 1:
-            return ModelPlanningDecision(
-                action="search_code",
-                action_reason="Gather startup evidence first.",
-                query="startup",
-                limit=3,
-            )
-        return ModelPlanningDecision.model_validate(
+        decisions = [
+            {
+                "action": "search_code",
+                "action_reason": "Gather startup evidence first.",
+                "query": "startup",
+                "limit": 3,
+            },
+            {
+                "action": "record_hypothesis",
+                "action_reason": "Record the grounded startup cause.",
+                "hypothesis": {
+                    "hypothesis_id": "H1",
+                    "summary": "Startup happens in app.py.",
+                    "mechanism": "The entry file contains the startup path.",
+                    "confidence": 0.8,
+                    "supporting_evidence_ids": ["E1"],
+                },
+            },
+            {
+                "action": "record_planned_change",
+                "action_reason": "Record the smallest startup change.",
+                "planned_change": {
+                    "file_path": "app.py",
+                    "symbol": "main",
+                    "change_type": "modify",
+                    "intent": "Guard startup validation.",
+                    "rationale": "The cited entrypoint is the likely change site.",
+                    "supporting_evidence_ids": ["E1"],
+                    "estimated_scope": "small",
+                },
+            },
+            {
+                "action": "record_verification_step",
+                "action_reason": "Require a startup regression test.",
+                "verification_step": {
+                    "step_id": "V1",
+                    "kind": "regression_test",
+                    "description": "Add a startup regression test.",
+                    "target": "tests/test_startup.py",
+                    "required": True,
+                    "expected_signal": (
+                        "The regression test fails before the fix and passes after it."
+                    ),
+                },
+            },
             {
                 "action": "finish_plan",
-                "action_reason": "Enough evidence for an analysis-only plan.",
-                "plan": {
-                    "hypotheses": [
-                        {
-                            "hypothesis_id": "H1",
-                            "summary": "Startup happens in app.py.",
-                            "mechanism": "The entry file contains the startup path.",
-                            "confidence": 0.8,
-                            "supporting_evidence": [
-                                {"evidence_id": "E1", "reason": "Top-level startup symbol."}
-                            ],
-                            "contradicting_evidence": [],
-                            "unknowns": [],
-                        }
-                    ],
-                    "preferred_hypothesis_id": "H1",
-                    "planned_changes": [
-                        {
-                            "file_path": "app.py",
-                            "symbol": "main",
-                            "change_type": "modify",
-                            "intent": "Guard startup validation.",
-                            "rationale": "The cited entrypoint is the likely change site.",
-                            "supporting_evidence": [
-                                {"evidence_id": "E1", "reason": "Startup logic is here."}
-                            ],
-                            "estimated_scope": "small",
-                        }
-                    ],
-                    "verification_steps": [
-                        {
-                            "step_id": "V1",
-                            "kind": "regression_test",
-                            "description": "Add a startup regression test.",
-                            "target": "tests/test_startup.py",
-                            "required": True,
-                            "expected_signal": (
-                                "The regression test fails before the fix and passes after it."
-                            ),
-                        }
-                    ],
-                    "risks": [],
-                    "assumptions": [],
-                    "open_questions": [],
-                },
-            }
-        )
+                "action_reason": "The validated ledger is complete.",
+                "preferred_hypothesis_id": "H1",
+            },
+        ]
+        return ModelPlanningDecision.model_validate(decisions[self._calls - 1])
 
 
 @pytest.fixture

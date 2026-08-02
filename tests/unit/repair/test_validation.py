@@ -4,9 +4,19 @@ import pytest
 
 from verirepo.errors import CitationValidationError, InputValidationError
 from verirepo.models import EvidenceChunk, FileRecord, RepoScan, SymbolRecord
-from verirepo.repair.contracts import IssueInput, PlanningOutcome
-from verirepo.repair.schemas import ModelRepairPlan
-from verirepo.repair.validation import validate_model_plan
+from verirepo.repair.contracts import IssueInput, PlanningDraft, PlanningOutcome
+from verirepo.repair.schemas import (
+    ModelHypothesisRecord,
+    ModelPlannedChangeRecord,
+    ModelVerificationStepRecord,
+)
+from verirepo.repair.validation import (
+    draft_is_ready,
+    finalize_draft,
+    record_hypothesis,
+    record_planned_change,
+    record_verification_step,
+)
 
 
 def _scan() -> RepoScan:
@@ -37,55 +47,8 @@ def _scan() -> RepoScan:
     )
 
 
-def _model_plan(evidence_id: str = "E1", file_path: str = "app/orders.py") -> ModelRepairPlan:
-    return ModelRepairPlan.model_validate(
-        {
-            "hypotheses": [
-                {
-                    "hypothesis_id": "H1",
-                    "summary": "Quantity is not validated",
-                    "mechanism": "Negative values reach total calculation",
-                    "confidence": 0.8,
-                    "supporting_evidence": [
-                        {"evidence_id": evidence_id, "reason": "No lower-bound check"}
-                    ],
-                    "contradicting_evidence": [],
-                    "unknowns": ["Runtime request schema is not executed in this milestone"],
-                }
-            ],
-            "preferred_hypothesis_id": "H1",
-            "planned_changes": [
-                {
-                    "file_path": file_path,
-                    "symbol": "create_order",
-                    "change_type": "modify",
-                    "intent": "Reject negative quantities before calculation",
-                    "rationale": "The cited function accepts the value unchecked",
-                    "supporting_evidence": [
-                        {"evidence_id": evidence_id, "reason": "Unchecked input path"}
-                    ],
-                    "estimated_scope": "small",
-                }
-            ],
-            "verification_steps": [
-                {
-                    "step_id": "V1",
-                    "kind": "regression_test",
-                    "description": "Add a negative-quantity test",
-                    "target": "tests/test_orders.py",
-                    "required": True,
-                    "expected_signal": "Fails before the fix and passes after it",
-                }
-            ],
-            "risks": [],
-            "assumptions": [],
-            "open_questions": [],
-        }
-    )
-
-
-def test_validate_model_plan_resolves_and_hashes_evidence() -> None:
-    evidence = (
+def _evidence() -> tuple[EvidenceChunk, ...]:
+    return (
         EvidenceChunk(
             file_path="app/orders.py",
             line_start=1,
@@ -95,98 +58,163 @@ def test_validate_model_plan_resolves_and_hashes_evidence() -> None:
             score=1.0,
         ),
     )
-    plan = validate_model_plan(
-        model_plan=_model_plan(),
+
+
+def _hypothesis(evidence_id: str = "E1") -> ModelHypothesisRecord:
+    return ModelHypothesisRecord(
+        hypothesis_id="H1",
+        summary="Quantity is not validated",
+        mechanism="Negative values reach total calculation",
+        confidence=0.8,
+        supporting_evidence_ids=[evidence_id],
+        contradicting_evidence_ids=[],
+        unknowns=["Runtime request validation is not executed in this milestone"],
+    )
+
+
+def _change(file_path: str = "app/orders.py") -> ModelPlannedChangeRecord:
+    return ModelPlannedChangeRecord(
+        file_path=file_path,
+        symbol="create_order",
+        change_type="modify",
+        intent="Reject negative quantities before calculation",
+        rationale="The cited function accepts the value unchecked",
+        supporting_evidence_ids=["E1"],
+        estimated_scope="small",
+    )
+
+
+def _verification(kind: str = "regression_test") -> ModelVerificationStepRecord:
+    return ModelVerificationStepRecord.model_validate(
+        {
+            "step_id": "V1",
+            "kind": kind,
+            "description": "Add a negative-quantity test",
+            "target": "tests/test_orders.py",
+            "required": True,
+            "expected_signal": "Fails before the fix and passes after it",
+        }
+    )
+
+
+def _complete_draft() -> PlanningDraft:
+    draft = record_hypothesis(
+        draft=PlanningDraft(),
+        record=_hypothesis(),
+        scan=_scan(),
+        evidence=_evidence(),
+    )
+    draft = record_planned_change(
+        draft=draft,
+        record=_change(),
+        scan=_scan(),
+        evidence=_evidence(),
+    )
+    return record_verification_step(draft=draft, record=_verification())
+
+
+def test_incremental_records_resolve_and_hash_evidence() -> None:
+    draft = _complete_draft()
+    assert draft_is_ready(draft)
+    assert len(draft.hypotheses[0].supporting_evidence[0].excerpt_hash) == 64
+    plan = finalize_draft(
+        draft=draft,
         run_id="vrp_test",
         issue=IssueInput(body="negative quantity"),
         scan=_scan(),
-        evidence=evidence,
+        preferred_hypothesis_id=None,
+        risks=(),
+        assumptions=(),
+        open_questions=(),
     )
     assert plan.outcome is PlanningOutcome.PLAN_READY
-    assert len(plan.hypotheses[0].supporting_evidence[0].excerpt_hash) == 64
+    assert plan.preferred_hypothesis_id == "H1"
 
 
-def test_validate_model_plan_rejects_unknown_evidence_id() -> None:
+def test_record_hypothesis_rejects_unknown_evidence_id() -> None:
     with pytest.raises(CitationValidationError):
-        validate_model_plan(
-            model_plan=_model_plan(evidence_id="E2"),
-            run_id="vrp_test",
-            issue=IssueInput(body="negative quantity"),
+        record_hypothesis(
+            draft=PlanningDraft(),
+            record=_hypothesis(evidence_id="E2"),
             scan=_scan(),
-            evidence=(),
+            evidence=_evidence(),
         )
 
 
-def test_validate_model_plan_rejects_unknown_planned_file() -> None:
-    evidence = (
-        EvidenceChunk(
-            file_path="app/orders.py",
-            line_start=1,
-            line_end=2,
-            content="def create_order(quantity):\n    return quantity\n",
-            match_reason="term_match",
-            score=1.0,
-        ),
+def test_record_change_requires_hypothesis() -> None:
+    with pytest.raises(InputValidationError):
+        record_planned_change(
+            draft=PlanningDraft(),
+            record=_change(),
+            scan=_scan(),
+            evidence=_evidence(),
+        )
+
+
+def test_record_change_rejects_unknown_planned_file() -> None:
+    draft = record_hypothesis(
+        draft=PlanningDraft(),
+        record=_hypothesis(),
+        scan=_scan(),
+        evidence=_evidence(),
     )
     with pytest.raises(InputValidationError):
-        validate_model_plan(
-            model_plan=_model_plan(file_path="app/missing.py"),
-            run_id="vrp_test",
-            issue=IssueInput(body="negative quantity"),
+        record_planned_change(
+            draft=draft,
+            record=_change(file_path="app/missing.py"),
             scan=_scan(),
-            evidence=evidence,
+            evidence=_evidence(),
         )
 
 
-def test_validate_model_plan_requires_reproduction_or_regression_test() -> None:
-    data = _model_plan().model_dump()
-    data["verification_steps"] = [
-        {
-            "step_id": "V1",
-            "kind": "lint",
-            "description": "Run lint",
-            "required": True,
-            "expected_signal": "No lint errors",
-        }
-    ]
-    evidence = (
-        EvidenceChunk(
-            file_path="app/orders.py",
-            line_start=1,
-            line_end=2,
-            content="def create_order(quantity):\n    return quantity\n",
-            match_reason="term_match",
-            score=1.0,
-        ),
+def test_finalize_requires_reproduction_or_regression_test() -> None:
+    draft = record_hypothesis(
+        draft=PlanningDraft(),
+        record=_hypothesis(),
+        scan=_scan(),
+        evidence=_evidence(),
+    )
+    draft = record_planned_change(
+        draft=draft,
+        record=_change(),
+        scan=_scan(),
+        evidence=_evidence(),
+    )
+    draft = record_verification_step(draft=draft, record=_verification(kind="lint"))
+    assert not draft_is_ready(draft)
+    with pytest.raises(InputValidationError):
+        finalize_draft(
+            draft=draft,
+            run_id="vrp_test",
+            issue=IssueInput(body="negative quantity"),
+            scan=_scan(),
+            preferred_hypothesis_id="H1",
+            risks=(),
+            assumptions=(),
+            open_questions=(),
+        )
+
+
+def test_duplicate_hypothesis_and_verification_ids_are_rejected() -> None:
+    draft = record_hypothesis(
+        draft=PlanningDraft(),
+        record=_hypothesis(),
+        scan=_scan(),
+        evidence=_evidence(),
     )
     with pytest.raises(InputValidationError):
-        validate_model_plan(
-            model_plan=ModelRepairPlan.model_validate(data),
-            run_id="vrp_test",
-            issue=IssueInput(body="negative quantity"),
+        record_hypothesis(
+            draft=draft,
+            record=_hypothesis(),
             scan=_scan(),
-            evidence=evidence,
+            evidence=_evidence(),
         )
-
-
-def test_validate_model_plan_rejects_duplicate_hypothesis_ids() -> None:
-    data = _model_plan().model_dump()
-    data["hypotheses"].append(dict(data["hypotheses"][0]))
-    evidence = (
-        EvidenceChunk(
-            file_path="app/orders.py",
-            line_start=1,
-            line_end=2,
-            content="def create_order(quantity):\n    return quantity\n",
-            match_reason="term_match",
-            score=1.0,
-        ),
+    draft = record_planned_change(
+        draft=draft,
+        record=_change(),
+        scan=_scan(),
+        evidence=_evidence(),
     )
+    draft = record_verification_step(draft=draft, record=_verification())
     with pytest.raises(InputValidationError):
-        validate_model_plan(
-            model_plan=ModelRepairPlan.model_validate(data),
-            run_id="vrp_test",
-            issue=IssueInput(body="negative quantity"),
-            scan=_scan(),
-            evidence=evidence,
-        )
+        record_verification_step(draft=draft, record=_verification())

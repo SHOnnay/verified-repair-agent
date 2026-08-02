@@ -82,3 +82,9 @@ The CLI threat model does not include remote multi-user access. Do not expose Ve
 a network service without authentication, authorization, tenant isolation, rate limits,
 request-size limits, egress policy, audit logging, secrets management, and a new security
 review.
+## Incremental planning ledger
+
+Milestone 2.1 does not let a model submit a complete repair plan as one opaque object. The model records one bounded component at a time. Trusted code immediately validates evidence identifiers, file paths, line ranges, duplicate identifiers, ordering prerequisites, and plan-size ceilings before storing the component. Invalid records are rejected and never enter the ledger.
+
+Final plan assembly is deterministic. A `plan_ready` result still requires a grounded hypothesis, at least one validated change intent, and at least one required reproduction or regression-test step. The ledger remains analysis-only and cannot execute commands or modify repository files.
+
