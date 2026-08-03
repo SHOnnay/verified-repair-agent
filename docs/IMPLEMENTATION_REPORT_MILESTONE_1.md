@@ -233,17 +233,17 @@ uv run ruff check .
 uv run mypy src
 uv run bandit -r src/verirepo -c pyproject.toml
 uv run python -m build
-python3 -m venv /tmp/verified-repair-agent-fix-wheel-venv
-/tmp/verified-repair-agent-fix-wheel-venv/bin/pip install --upgrade pip
-/tmp/verified-repair-agent-fix-wheel-venv/bin/pip install dist/verirepo-0.3.0.dev0-py3-none-any.whl
-/tmp/verified-repair-agent-fix-wheel-venv/bin/verirepo --help
-/tmp/verified-repair-agent-fix-wheel-venv/bin/verirepo doctor
-VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=qwen2.5:3b /tmp/verified-repair-agent-fix-wheel-venv/bin/verirepo doctor
-VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=qwen2.5:3b /tmp/verified-repair-agent-fix-wheel-venv/bin/verirepo analyze https://github.com/pallets/itsdangerous
-VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=qwen2.5:3b /tmp/verified-repair-agent-fix-wheel-venv/bin/verirepo investigate https://github.com/pallets/itsdangerous "Where is the signer implementation and what file should a maintainer read first?"
+python3 -m venv <temp>/verified-repair-agent-fix-wheel-venv
+<temp>/verified-repair-agent-fix-wheel-venv/bin/pip install --upgrade pip
+<temp>/verified-repair-agent-fix-wheel-venv/bin/pip install dist/verirepo-0.3.0.dev0-py3-none-any.whl
+<temp>/verified-repair-agent-fix-wheel-venv/bin/verirepo --help
+<temp>/verified-repair-agent-fix-wheel-venv/bin/verirepo doctor
+VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=qwen2.5:3b <temp>/verified-repair-agent-fix-wheel-venv/bin/verirepo doctor
+VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=qwen2.5:3b <temp>/verified-repair-agent-fix-wheel-venv/bin/verirepo analyze https://github.com/pallets/itsdangerous
+VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=qwen2.5:3b <temp>/verified-repair-agent-fix-wheel-venv/bin/verirepo investigate https://github.com/pallets/itsdangerous "Where is the signer implementation and what file should a maintainer read first?"
 VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=phi3.5:3.8b uv run verirepo doctor
 VERIREPO_PROVIDER_TIMEOUT_MS=180000 VERIREPO_OLLAMA_MODEL=phi3.5:3.8b uv run verirepo analyze https://github.com/pallets/itsdangerous
-/tmp/verified-repair-agent-fix-wheel-venv/bin/python - <<PY
+<temp>/verified-repair-agent-fix-wheel-venv/bin/python - <<PY
 from verirepo.providers.ollama import validate_ollama_base_url
 ...
 PY
