@@ -6,6 +6,15 @@ This document separates pre-event work from work completed during Global Hack We
 
 ## Pre-event baseline
 
+### Tagged baseline
+
+- Tag name: `ghw-agents-2026-pre-event`
+- Tag object SHA: `508fc4b07fdb53c541995635b98eed052c68098a` (annotated tag)
+- Full commit hash: `20b3dfe39a50e529a4320767455babc31b16c81c`
+- Tagged at: 2026-08-03 19:37 +06 (Bangladesh Time, UTC+6) — 2026-08-03 13:37 UTC
+- Repository: https://github.com/SHOnnay/verified-repair-agent
+- Tag URL: https://github.com/SHOnnay/verified-repair-agent/releases/tag/ghw-agents-2026-pre-event
+
 Record before the event begins:
 
 - baseline branch and commit SHA: `fix/milestone-2-1-planner-reliability` @ `d05507ea97e7fe4620413b2eddbebdcebcaed904`
@@ -31,6 +40,9 @@ Record before the event begins:
   - `qwen2.5:3b` is experimental and unsupported for repair planning;
   - confidence is advisory and does not replace engineering review;
   - static evidence may be insufficient for runtime-only failures.
+- GitHub Actions (CI workflow): green on the tagged commit (quality job: tests with coverage, Ruff, mypy, Bandit, build).
+
+**Explicit pre-event scope statement:** repository code execution, sandboxing, automatic patch generation, regression-test execution, automatic commits/pull requests, and verified repair claims were **not** completed before the event. The pre-event release is analysis-only repair planning.
 
 Completed before the event (all pre-event, documented with commit links):
 
