@@ -138,11 +138,11 @@ uv run bandit -r src/verirepo -c pyproject.toml
 
 ```bash
 uv run python -m build
-python3 -m venv /tmp/vra_m2_cleanenv_final
-/tmp/vra_m2_cleanenv_final/bin/pip install dist/verirepo-0.4.0.dev0-py3-none-any.whl
-/tmp/vra_m2_cleanenv_final/bin/verirepo --help
-/tmp/vra_m2_cleanenv_final/bin/verirepo version
-/tmp/vra_m2_cleanenv_final/bin/verirepo doctor
+python3 -m venv <temp>/vra_m2_cleanenv_final
+<temp>/vra_m2_cleanenv_final/bin/pip install dist/verirepo-0.4.0.dev0-py3-none-any.whl
+<temp>/vra_m2_cleanenv_final/bin/verirepo --help
+<temp>/vra_m2_cleanenv_final/bin/verirepo version
+<temp>/vra_m2_cleanenv_final/bin/verirepo doctor
 ```
 
 ### Ollama runtime work
@@ -297,8 +297,8 @@ Current state:
 
 - Every generated live Markdown and JSON report pinned the scanned public repository to commit `672971d66a2ef9f85151e53283113f33d642dabd`.
 - No accepted repair plan was produced, so there were no accepted hypothesis citations or planned-change citations to verify beyond the pinned commit and tool-trace file ranges.
-- Generated Markdown and JSON reports under `/tmp/vra_m2_live` contained **no** local `/tmp` paths, `/Users/...` paths, API keys, bearer tokens, or provider environment-variable names.
-- Temporary CLI stdout files did contain local output paths such as `/tmp/vra_m2_live/...`; those files are not part of the repository deliverable and were not committed.
+- Generated Markdown and JSON reports under a temporary output directory contained **no** local `/tmp` paths, `/Users/...` paths, API keys, bearer tokens, or provider environment-variable names.
+- Temporary CLI stdout files did contain local output paths; those files are not part of the repository deliverable and were not committed.
 - No target repository files were modified. Milestone 2 remains analysis-only and cannot apply patches or execute cloned repository code.
 
 ## Changed files

@@ -1,3 +1,55 @@
+# Verified Repair Agent
+
+**A local-first AI agent that investigates software issues and produces evidence-backed repair plans before any code is changed.**
+
+Most coding assistants jump directly from an issue to generated code. Verified Repair Agent first asks a safer question: **what does the repository actually prove?**
+
+Give it a public Python repository and an issue. The bounded agent chooses read-only tools, searches the whole codebase through targeted retrieval, inspects source and tests, records grounded root-cause hypotheses, proposes the smallest likely change, and defines how the future repair must be verified.
+
+```text
+Issue + repository
+        ↓
+Model-directed read-only investigation
+        ↓
+Validated files, symbols, tests, and line evidence
+        ↓
+Root-cause hypothesis
+        ↓
+Minimal change intent
+        ↓
+Regression and verification plan
+        ↓
+Commit-pinned Markdown + JSON evidence report
+```
+
+## Why it is different
+
+- **Local-first:** Ollama is the default; no paid API key is required.
+- **Actually agentic:** the model selects tools and adapts to their results inside a bounded loop.
+- **Evidence-gated:** final claims must cite real files and valid line ranges.
+- **Whole-project investigation:** targeted retrieval avoids dumping an entire repository into one prompt.
+- **Honest outcomes:** the agent can request human input or stop for insufficient evidence.
+- **Read-only by design:** the hackathon release cannot execute untrusted code or modify repositories.
+- **Auditable:** the report includes the pinned commit, operational trace, evidence, assumptions, risks, and verification steps.
+
+## Certified hackathon profile
+
+- Python 3.11+
+- Local Ollama
+- Certified planning model: `qwen3.5:9b`
+- CLI package: `verirepo`
+- Current capability: analysis-only repair planning
+
+```bash
+verirepo doctor
+
+verirepo plan https://github.com/SHOnnay/orderflow-repair-demo \
+  --issue-file DEMO_ISSUE.md \
+  --output repair-plan.md \
+  --json-output repair-run.json \
+```
+
+> The current release produces a repair plan. It does not run repository code, apply a patch, or claim the issue is fixed. Sandboxed reproduction and deterministic patch verification are the next product milestone.
 # Repository Intelligence Core
 
 **Working package name:** `verirepo`  
