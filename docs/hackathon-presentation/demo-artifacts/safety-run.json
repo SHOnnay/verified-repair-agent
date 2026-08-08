@@ -20,19 +20,19 @@
     "risks": [
       "The planning action budget was exhausted before the ledger contained a grounded hypothesis, planned change, and required reproduction or regression verification step."
     ],
-    "run_id": "vrp_ef0b1e7654c34a4f96c8923233f740e8",
+    "run_id": "vrp_7f1ee3af296549fba55773407d61bb84",
     "verification_steps": []
   },
   "run": {
     "commit_sha": "4a5ea133722687bf9e62a9dcba5a343d88153b24",
-    "completed_at_utc": "2026-08-03T14:07:26.594727+00:00",
-    "created_at_utc": "2026-08-03T14:01:37.095302+00:00",
+    "completed_at_utc": "2026-08-08T15:38:25.477034+00:00",
+    "created_at_utc": "2026-08-08T15:33:30.524063+00:00",
     "evidence_count": 5,
     "model_name": "qwen3.5:9b",
     "model_provider": "ollama",
     "planning_outcome": "insufficient_evidence",
     "repo_url": "https://github.com/SHOnnay/orderflow-repair-demo",
-    "run_id": "vrp_ef0b1e7654c34a4f96c8923233f740e8",
+    "run_id": "vrp_7f1ee3af296549fba55773407d61bb84",
     "runtime_mode": "validated_json_fallback",
     "step_count": 10,
     "warnings": []

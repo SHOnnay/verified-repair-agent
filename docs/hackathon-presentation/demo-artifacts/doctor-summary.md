@@ -13,7 +13,7 @@ Run with the certified local planning model `qwen3.5:9b`.
 | Selected runtime mode | `mixed` (planning uses `validated_json_fallback`) |
 | Readiness result | **Ready: yes** — "Structured round-trip probe succeeded." |
 | Provider version | `0.31.1` |
-| Approximate elapsed time | ≈ 61 s wall time, including ~6 s environment build/install overhead |
+| Approximate elapsed time | ≈ 65 s wall time |
 
 This summary is redacted: it contains no usernames, environment values, API keys,
 machine paths, or private model reasoning. The full doctor probe exercises only

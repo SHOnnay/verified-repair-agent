@@ -4,7 +4,7 @@
 
 ## Run identity
 
-- Run ID: `vrp_ef0b1e7654c34a4f96c8923233f740e8`
+- Run ID: `vrp_7f1ee3af296549fba55773407d61bb84`
 - Repository: `https://github.com/SHOnnay/orderflow-repair-demo`
 - Commit: `4a5ea133722687bf9e62a9dcba5a343d88153b24`
 - Provider/model: `ollama` / `qwen3.5:9b`
